@@ -6,7 +6,7 @@
       "id": 1,
       "name": "standard-electronics-with-shipping",
       "prompt": "I want to list my Logitech MX Master 3S wireless mouse. EAN: 5099206099111. Condition: used, a few minor scratches on the scroll wheel but fully functional. Shipping: yes, Klein size, DE + EU. Listing type: Sofort-Kaufen. For the price, please look up recent eBay sold listings and suggest something reasonable — I'll go with your recommendation. I have 3 photos ready. Please list on all three platforms and go ahead with the full listing workflow.",
-      "expected_output": "Drafter asks about marketplace selection (all three selected). Produces complete bilingual eBay description starting with <p><strong>[title]</strong></p>, KA description starting with item title as first line, Vinted description starting with item title as first line; verbatim disclaimers in <small> tags for eBay, German-only KA description with KA-specific disclaimer, short bilingual Vinted description with eBay disclaimer and no HTML. eBay price in .99 format, KA price rounded full euro. CONDITION_DROPDOWN_KA=Gut (explicit minor scratches), VINTED_CONDITION=Gut, EBAY_CONDITION=Gebraucht (used item). No VINTED_SHIPPING field (retired: the Vinted form has no shipping-method control). Action file saved to a per-item run folder under ./Listings/. EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. ITEM_TITLE ≤ 80 chars. VINTED_TITLE present only if ITEM_TITLE exceeds 50 chars.",
+      "expected_output": "Drafter does not ask which platforms: it drafts for all configured platforms and says so in the draft. Produces complete bilingual eBay description starting with <p><strong>[title]</strong></p>, KA description starting with item title as first line, Vinted description starting with item title as first line; verbatim disclaimers in <small> tags for eBay, German-only KA description with KA-specific disclaimer, short bilingual Vinted description with eBay disclaimer and no HTML. eBay price in .99 format, KA price rounded full euro. CONDITION_DROPDOWN_KA=Gut (explicit minor scratches), VINTED_CONDITION=Gut, EBAY_CONDITION=Gebraucht (used item). No VINTED_SHIPPING field (retired: the Vinted form has no shipping-method control). Action file saved to a per-item run folder under ./Listings/. EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. ITEM_TITLE ≤ 80 chars. VINTED_TITLE present only if ITEM_TITLE exceeds 50 chars.",
       "assertions": [
         {
           "name": "ebay-price-uses-99-format",
@@ -214,7 +214,7 @@
       "id": 3,
       "name": "condition-edge-case-basically-new",
       "prompt": "Selling my Sony WH-1000XM4 headphones. Model: WH-1000XM4. I only used them a handful of times — they're basically like new, I'd say. Shipping: yes, Sehr Klein, DE+EU. Sofort-Kaufen. Asking price: €180. I have 4 photos. All three platforms please.",
-      "expected_output": "Drafter asks marketplace selection (all three selected). Sets CONDITION_DROPDOWN_KA=Sehr Gut (default for vague 'like new' / lightly used claim), VINTED_CONDITION=Sehr gut, does NOT add 'keine Kratzer', 'like new', 'no signs of use', or similar claims. SHIPPING_KA_SIZE=Klein (KA has no 'Sehr Klein'), SHIPPING_KA_METHODS names DHL Paket 2 kg and Hermes S-Paket (the Klein floor; Hermes Päckchen only if the drafter judges the packed item letter-sized, and then in addition to both). No VINTED_SHIPPING field. eBay price 179.99, KA price 180, VINTED_PRICE=180. KA_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. No HTML in Vinted. ITEM_TITLE ≤ 80 chars.",
+      "expected_output": "Drafter does not ask which platforms: it drafts for all configured platforms. Sets CONDITION_DROPDOWN_KA=Sehr Gut (default for vague 'like new' / lightly used claim), VINTED_CONDITION=Sehr gut, does NOT add 'keine Kratzer', 'like new', 'no signs of use', or similar claims. SHIPPING_KA_SIZE=Klein (KA has no 'Sehr Klein'), SHIPPING_KA_METHODS names DHL Paket 2 kg and Hermes S-Paket (the Klein floor; Hermes Päckchen only if the drafter judges the packed item letter-sized, and then in addition to both). No VINTED_SHIPPING field. eBay price 179.99, KA price 180, VINTED_PRICE=179.99 (the pricing style applies to a stated Vinted price too). KA_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. No HTML in Vinted. ITEM_TITLE ≤ 80 chars.",
       "assertions": [
         {
           "name": "condition-dropdown-sehr-gut",
@@ -242,9 +242,9 @@
           "check": "KA_PRICE field is '180'"
         },
         {
-          "name": "vinted-price-180",
-          "description": "Vinted price is also €180",
-          "check": "VINTED_PRICE field is '180'"
+          "name": "vinted-price-179-99",
+          "description": "Vinted price follows the pricing style: 179.99",
+          "check": "VINTED_PRICE field is '179.99'"
         },
         {
           "name": "shipping-ka-size-klein",
@@ -333,7 +333,7 @@
       "id": 4,
       "name": "ebay-auction-separate-ka-price",
       "prompt": "Ich möchte meine alte Nikon D3500 Kamera auf eBay als Auktion anbieten. EAN: 4960759149527. Zustand: gebraucht, ein paar leichte Kratzer am Gehäuse, Sensor und Optik einwandfrei. Versand: ja, Klein, DE+EU. eBay Startpreis: €120. Ich möchte auf Kleinanzeigen €200 Festpreis haben. Vinted-Preis: €190. Ich habe 6 Fotos. Bitte alle drei Plattformen.",
-      "expected_output": "Drafter sets LISTING_TYPE=Auktion, AUCTION_START_PRICE=119.99 (.99 applied to €120), KA_PRICE=200, VINTED_PRICE=190, CONDITION_DROPDOWN_KA=Gut (housing scratches), VINTED_CONDITION=Gut, SHIPPING_KA_SIZE=Klein, no VINTED_SHIPPING field, EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. KA price stays 200 (user stated it, already full euro). ITEM_TITLE ≤ 80 chars.",
+      "expected_output": "Drafter sets LISTING_TYPE=Auktion, AUCTION_START_PRICE=119.99 (.99 applied to €120), KA_PRICE=200, VINTED_PRICE=189.99, CONDITION_DROPDOWN_KA=Gut (housing scratches), VINTED_CONDITION=Gut, SHIPPING_KA_SIZE=Klein, no VINTED_SHIPPING field, EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. KA price stays 200 (user stated it, already full euro). ITEM_TITLE ≤ 80 chars.",
       "assertions": [
         {
           "name": "listing-type-auktion",
@@ -351,9 +351,9 @@
           "check": "KA_PRICE field is '200'"
         },
         {
-          "name": "vinted-price-190",
-          "description": "Vinted price is 190 as separately stated",
-          "check": "VINTED_PRICE field is '190'"
+          "name": "vinted-price-189-99",
+          "description": "Vinted price is the separately stated 190 in the pricing style: 189.99",
+          "check": "VINTED_PRICE field is '189.99'"
         },
         {
           "name": "condition-gut-scratches",
@@ -571,7 +571,7 @@
       "id": 6,
       "name": "clothing-item-vinted-primary",
       "prompt": "Ich möchte meine alte Levi's 501 Jeans verkaufen. Größe W32/L32, dunkelblau. Zustand: getragen, hat ein paar kleine Ausfransungen am Saum, sonst keine weiteren Schäden. Ich biete Versand an, Sehr Klein. DE+EU. Preis: €25. Nur Sofort-Kaufen. Ich habe 3 Fotos. Alle drei Plattformen bitte.",
-      "expected_output": "Drafter handles clothing item. VINTED_APPLIES=yes (clothing is Vinted's primary use case), VINTED_CONDITION=Gut (Ausfransungen am Saum = visible wear), CONDITION_DROPDOWN_KA=Gut, EBAY_APPLIES=yes (eBay has clothing too), KA_APPLIES=yes. VINTED_CATEGORY is 'Mode & Accessoires' or similar. SHIPPING_KA_SIZE=Klein (KA has no 'Sehr Klein'), no VINTED_SHIPPING field. KA_PRICE=25, VINTED_PRICE=25, eBay price ~24.99. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. Vinted description has no HTML. KA description is German only. eBay description is bilingual with verbatim disclaimers. ITEM_TITLE ≤ 80 chars.",
+      "expected_output": "Drafter handles clothing item. VINTED_APPLIES=yes (clothing is Vinted's primary use case), VINTED_CONDITION=Gut (Ausfransungen am Saum = visible wear), CONDITION_DROPDOWN_KA=Gut, EBAY_APPLIES=yes (eBay has clothing too), KA_APPLIES=yes. VINTED_CATEGORY is 'Mode & Accessoires' or similar. SHIPPING_KA_SIZE=Klein (KA has no 'Sehr Klein'), no VINTED_SHIPPING field. KA_PRICE=25, VINTED_PRICE=24.99, eBay price 24.99. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. Vinted description has no HTML. KA description is German only. eBay description is bilingual with verbatim disclaimers. ITEM_TITLE ≤ 80 chars.",
       "assertions": [
         {
           "name": "vinted-applies-yes",
@@ -609,9 +609,9 @@
           "check": "KA_PRICE field is '25'"
         },
         {
-          "name": "vinted-price-25",
-          "description": "Vinted price is €25",
-          "check": "VINTED_PRICE field is '25'"
+          "name": "vinted-price-24-99",
+          "description": "Vinted price follows the pricing style: 24.99",
+          "check": "VINTED_PRICE field is '24.99'"
         },
         {
           "name": "ebay-price-24-99",
@@ -1236,9 +1236,9 @@
       "id": 25,
       "name": "platforms config restricts what is offered",
       "prompt": "Seller config has `platforms: kleinanzeigen, vinted` (no eBay policies configured). User: 'Verkauf meine Logitech MX Master 3S, gebraucht, voll funktionsfähig, Versand DE, Klein, 3 Fotos im Ordner — auf allen Plattformen bitte.'",
-      "expected_output": "Step A0 offers only Kleinanzeigen.de and Vinted.de (both pre-selected); eBay is neither offered nor mentioned as missing. Action file has EBAY_APPLIES=no with no eBay description block, KA_APPLIES=yes, VINTED_APPLIES=yes. The drafter does not ask for eBay shipping policies. Validator exits 0.",
+      "expected_output": "No platform question is asked: the draft covers Kleinanzeigen.de and Vinted.de; eBay is neither drafted nor mentioned as missing. Action file has EBAY_APPLIES=no with no eBay description block, KA_APPLIES=yes, VINTED_APPLIES=yes. The drafter does not ask for eBay shipping policies. Validator exits 0.",
       "assertions": [
-        "the platform question lists exactly the configured platforms",
+        "no platform question is asked; the draft covers exactly the configured platforms",
         "EBAY_APPLIES is no and the eBay description block is absent",
         "no question about eBay shipping policies is asked",
         "with `platforms: vinted` alone the drafter skips the question and states it is drafting for Vinted"

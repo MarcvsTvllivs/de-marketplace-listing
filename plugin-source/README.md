@@ -15,7 +15,9 @@ and **Vinted.de** from a single drafting session.
    photos, and saves a draft. No platform receives content the other
    platforms don't have; no content decisions are made at this stage.
 3. The drafts are presented for you to review and publish yourself. The plugin
-   never publishes and never offers to — it stops at ready-to-review drafts.
+   never publishes on its own and never offers to — it stops at
+   ready-to-review drafts, and publishes one only when you tell it to in so
+   many words (never with a paid option).
 
 **Model recommendation: use an Opus-class model for the lister steps.** The
 browser automation holds a lot of form state at once and has to recognise
@@ -61,12 +63,15 @@ sessions treat "list this" as a plugin run. Re-run it anytime to change values
 
 | Field | What it controls |
 |---|---|
-| `platforms` | Which of `ebay`, `kleinanzeigen`, `vinted` you sell on — only these are offered per run; add one later by re-running `/listing-setup` |
+| `platforms` | Which of `ebay`, `kleinanzeigen`, `vinted` you sell on — every run drafts for all of them unless your request names fewer; add one later by re-running `/listing-setup` |
 | `location` / `location_zip` | The location field on eBay/Kleinanzeigen (ZIP form when required) |
 | `pickup_area` | The area named in the Kleinanzeigen pickup sentence ("Abholung in …") |
 | `languages` | `bilingual` (German + English blocks on eBay/Vinted), `german-only`, or `english-only` (Kleinanzeigen is always German) |
 | `disclaimers` | `yes`/`no` — append the legal disclaimers (see below) |
-| `pricing_style` | `psychological` (.99 prices) or `verbatim` |
+| `pricing_style` | `psychological` (.99 prices on eBay and Vinted, also for a round price you state) or `verbatim` |
+| `listing_type` | `fixed-price`, `auction` or `ask` — the eBay listing type used without asking (default `ask`) |
+| `shipping_scope` | `de+eu`, `de-only` or `ask` — the shipping scope used without asking (default `ask`) |
+| `assume_functional` | `yes`/`no` — with `yes`, an item you describe without naming a functional problem is listed as working, without a question (default `no`) |
 | `ka_direkt_kaufen` | Enable Kleinanzeigen "Direkt kaufen" on shipped Festpreis listings |
 | `ebay_returns` | The returns option to select on eBay, verbatim |
 | `ebay_shipping_policies` | Your eBay business-policy names, by size tier (see guide below) |
@@ -91,9 +96,9 @@ skills do not create accounts.
 
 The eBay lister selects a shipping policy **by name**, so the policies must
 already exist in your eBay account as **business policies** (Rahmenbedingungen).
-The drafter estimates each item's shipped size and weight and picks the policy
-of the matching tier from your config, defaulting to the `standard` tier and
-only going smaller or larger when it's confident.
+The drafter estimates each item's packed size and weight and picks the policy
+of the tier that fits: a letter tier for what ships flat in an envelope,
+`standard` for boxes up to 5 kg, the larger tiers above that.
 
 **One-time setup in eBay:**
 
@@ -106,7 +111,7 @@ only going smaller or larger when it's confident.
    |---|---|
    | `letter_minimal` | Smallest, flat — fits a normal letter (Großbrief) |
    | `letter_large` | Maxibrief / Päckchen — cables, small peripherals, most accessories |
-   | `standard` | Medium box (e.g. DHL Paket up to 5 kg), DE + EU — **required; the default** |
+   | `standard` | Boxes up to 5 kg (e.g. DHL Paket 5 kg), DE + EU — **required** |
    | `standard_de_only` | Same as `standard` but DE-only scope (optional) |
    | `larger` | Heavier / larger box (e.g. DHL Paket 10 kg) |
    | `largest` | Heavy and/or bulky (e.g. DHL Paket 31,5 kg) |
@@ -167,8 +172,8 @@ skills will tell you which photos need manual upload.
 **Workflow:**
 1. The skills save drafts with your photos uploaded.
 2. You open each draft and review content and photos.
-3. You publish each draft yourself. The plugin does not publish — it presents the
-   ready-to-review drafts and stops.
+3. You publish each draft yourself, or tell the plugin to. It presents the
+   ready-to-review drafts and stops; it publishes only on your explicit word.
 
 ---
 

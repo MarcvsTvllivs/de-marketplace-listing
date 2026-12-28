@@ -32,8 +32,8 @@ The order is always:
    developer notes on the run — the drafter creates it, and each lister appends
    its own section
 6. The drafts are presented for the user to review and publish themselves — the
-   plugin never publishes and never offers to (photos are already uploaded when
-   file paths were available)
+   plugin never offers to publish and does so only on the user's explicit word
+   (photos are already uploaded when file paths were available)
 
 Everything for a run — `listing.md`, the processed photos, and `feedback.md` —
 lives in that single per-item folder under `Listings/`.

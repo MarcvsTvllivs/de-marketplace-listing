@@ -133,6 +133,7 @@ for _old, _new in (("platforms: ebay, kleinanzeigen, vinted", "platforms: eBay, 
 
 # ---- name: (action file, config, text an ERROR line must contain) — exit code must be 1 ----
 MUST_ERROR = {
+    "round Vinted price under the psychological style": (setf("VINTED_PRICE", "45"), CFG, "VINTED_PRICE '45' must end in .99"),
     # titles
     "ITEM_TITLE over 80": (setf("ITEM_TITLE", LONG), CFG, "ITEM_TITLE is"),
     "Kleinanzeigen title over 65": (setf("ITEM_TITLE", LONG[:66]), CFG, "effective Kleinanzeigen title"),
@@ -254,6 +255,8 @@ MUST_PASS = {
     "HDMI in the Vinted title": (inblock("VINTED_DESCRIPTION", lambda b: b.replace(TITLE, "Logitech Maus mit HDMI Adapter", 1),
                                          setf("VINTED_TITLE", "Logitech Maus mit HDMI Adapter")), CFG, (), "Vinted title"),
     "config with quotes and capitals": (GOLD, QUOTED),
+    "config with the standing answers": (
+        GOLD, CFG.replace("languages:", "listing_type: fixed-price\nshipping_scope: DE+EU\nassume_functional: yes\nlanguages:", 1)),
     "photos next to the action file, recorded under a sandbox mount": (
         setf("PHOTO_FILES", photo_paths("01.jpg", "02.jpg", "03.jpg")), CFG, ("01.jpg", "02.jpg", "03.jpg"), "photo"),
 }
@@ -261,6 +264,7 @@ MUST_PASS = {
 # ---- name: (action file as text or bytes, config, text the message must contain) — exit code must be 2, no traceback ----
 MUST_EXIT_2 = {
     "config with an unknown value": (GOLD, cfg("languages", "german"), "languages"),
+    "config with an unknown listing_type": (GOLD, CFG.replace("languages:", "listing_type: sofort\nlanguages:", 1), "listing_type"),
     "config with a blank value": (GOLD, cfg("location_zip", ""), "location_zip"),
     "config with a blank policy tier": (GOLD, rep("  larger: Paket bis 10 kg DE & EU", "  larger:", CFG), "ebay_shipping_policies.larger"),
     "config platforms as a YAML list": (GOLD, cfg("platforms", "[ebay, kleinanzeigen, vinted]"), "platforms"),

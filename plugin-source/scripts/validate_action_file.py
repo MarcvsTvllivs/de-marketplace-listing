@@ -91,6 +91,9 @@ CONFIG_ENUMS = {
     "disclaimers": {"yes", "no"},
     "pricing_style": {"psychological", "verbatim"},
     "ka_direkt_kaufen": {"yes", "no"},
+    "listing_type": {"fixed-price", "auction", "ask"},
+    "shipping_scope": {"de+eu", "de-only", "ask"},
+    "assume_functional": {"yes", "no"},
 }
 
 PLATFORM_FIELDS = {"ebay": "EBAY_APPLIES", "kleinanzeigen": "KA_APPLIES",
@@ -474,14 +477,11 @@ def check_prices(fields):
             err(f"KA_PRICE '{fields.get('KA_PRICE')}' must be a whole euro amount")
     if fields.get("VINTED_APPLIES") == "yes":
         vp = fields.get("VINTED_PRICE", "")
-        # User-stated prices are kept verbatim (any price with <=2 decimals);
-        # only drafter-derived prices must use the pricing style — the validator
-        # can't see user intent, so non-.99 is a warning, not an error.
+        # Vinted follows the pricing style like eBay, also for a stated price.
         if not re.fullmatch(r"\d+(\.\d{1,2})?", vp):
             err(f"VINTED_PRICE '{vp}' is not a valid price")
         elif psycho and not re.fullmatch(r"\d+\.99", vp):
-            warn(f"VINTED_PRICE '{vp}' is not .99-formatted — fine if "
-                 f"user-stated, wrong if drafter-derived")
+            err(f"VINTED_PRICE '{vp}' must end in .99 (pricing_style: psychological)")
         if fields.get("EBAY_APPLIES") == "yes":
             try:
                 if float(vp) < float(fields.get("EBAY_PRICE", "0")):

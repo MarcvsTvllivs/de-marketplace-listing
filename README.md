@@ -4,7 +4,8 @@ A Claude plugin that lists second-hand items on **eBay.de**, **Kleinanzeigen.de*
 and **Vinted.de** from one conversation: you describe the item (or drop its
 photos in a folder), Claude researches it, drafts the descriptions, confirms
 price and shipping with you, then fills in each platform's form in your own
-Chrome and saves **drafts** — never publishes. You review and publish yourself.
+Chrome and saves **drafts**. You review and publish yourself; it publishes
+only when you tell it to.
 
 Works in **Claude Code** (CLI) and in the **Claude desktop app (Cowork)**. You
 pick which of the three platforms you use during setup; the rest is never

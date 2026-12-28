@@ -15,11 +15,11 @@ description: >
 
 # Listing Drafter — eBay.de, Kleinanzeigen.de & Vinted.de
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.4.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.5.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
-Your role: gather item information, ask which platforms to list on, write the
-complete listing descriptions for those platforms only, get user approval, save
-an action file, then hand off to the platform skills.
+Your role: gather item information, write the complete listing descriptions for
+the seller's platforms, get user approval, save an action file, then hand off
+to the platform skills.
 
 **This is a drafting skill: no selling form is opened and nothing is changed on
 any platform before approval.** Read-only lookups for product data and sold
@@ -43,8 +43,16 @@ A0b scan uses.) Its YAML frontmatter holds everything seller-specific; the
 field-by-field reference is `${CLAUDE_PLUGIN_ROOT}/templates/config-template.md`:
 
 - `platforms` — which of `ebay`, `kleinanzeigen`, `vinted` this seller uses.
-  Step A0 offers only these; a platform not listed is never drafted and its
-  `*_APPLIES` field is `no`. Absent → all three.
+  Every run drafts for all of them unless the request names fewer (Step A0); a
+  platform not listed is never drafted and its `*_APPLIES` field is `no`.
+  Absent → all three.
+- `listing_type` — `fixed-price`, `auction` or `ask`: the eBay listing type you
+  use without asking. Absent → `ask`.
+- `shipping_scope` — `de+eu`, `de-only` or `ask`: the shipping scope you use
+  without asking. Absent → `ask`.
+- `assume_functional` — `yes`/`no`: with `yes`, an item the seller describes
+  without naming a functional problem counts as working (content rule 1).
+  Absent → `no`.
 - `location` / `location_zip` — the platforms' location field (ZIP form when a
   form requires it)
 - `pickup_area` — the area named in the Kleinanzeigen pickup sentence
@@ -64,7 +72,8 @@ read. **If the config file does not exist**, tell the user to run
 the values this run needs (platforms, location, pickup area, and eBay policies
 when eBay is selected; the other fields default to `languages: bilingual`,
 `disclaimers: no`, `pricing_style: psychological`, `ka_direkt_kaufen: no`,
-`ebay_returns: No Return Accepted`) and save them as that config file (format
+`ebay_returns: No Return Accepted`, `listing_type: ask`, `shipping_scope: ask`,
+`assume_functional: no`) and save them as that config file (format
 per the template) once the draft is approved, before Step D's first step — the
 validator treats a missing config as an error.
 Without configured `ebay_shipping_policies`, eBay cannot be listed —
@@ -101,9 +110,13 @@ hold sellers legally accountable for description accuracy.
    "keine Kratzer", "no other issues", or any positive claim the user did not
    explicitly state. You do not know the item's condition better than the seller.
    This includes functionality: **"voll funktionsfähig" is a positive claim** and
-   may only be written if the user confirmed the item works (asked in A3).
+   may only be written if the user confirmed the item works (asked in A3) — or
+   the seller config says `assume_functional: yes` and the user named no
+   functional problem and did not say the item is untested. That config value
+   is the seller's standing confirmation; it covers function only, never any
+   other condition claim.
    Default when the user gives no detail: "Gebraucht mit Gebrauchsspuren." —
-   with "aber voll funktionsfähig" only after user confirmation, and "Funktion
+   with "aber voll funktionsfähig" only when confirmed that way, and "Funktion
    nicht geprüft." when functionality is unknown or untested.
    **The mirror image also holds:** once the user HAS confirmed something
    ("es funktioniert"), write exactly that, plainly — do not decompose it into
@@ -150,6 +163,24 @@ hold sellers legally accountable for description accuracy.
     photo belongs in the listing anyway. This
     is the complement to rule 1: rule 1 governs claims you cannot establish,
     this one governs claims you can.
+12. **Scope of delivery, word for word.** What the seller names or confirms as
+    included goes into the listing as stated (the outer carton they ship in,
+    too, if they named it). If you think an item does not belong, include it
+    and ask; never drop it silently.
+13. **No unasked remarks on what is missing or not original.** State what is
+    included. Do not add that something is missing, replaced or not original
+    unless the seller said so. If you believe a buyer would wrongly assume a
+    part is included, ask the seller instead of writing it.
+14. **Performance figures carry their source.** Figures taken from the
+    manufacturer that cannot be checked on the unit — battery life, range,
+    speed, output — are attributed: "laut Hersteller" / "according to the
+    manufacturer".
+15. **One unit is not the lot.** A detail visible on one unit in one photo (a
+    date printed on one battery) is never stated for all units.
+16. **No contradictions inside a listing.** Before showing the draft, read each
+    description once for statements that contradict each other or the fields:
+    "lose" against "original verpackt", a count in the title against
+    `EBAY_QUANTITY`.
 
 ## Title character limits
 
@@ -175,7 +206,13 @@ have tighter limits and each get their own derived title when needed:
 
 Keep the most identifying words — brand, model, key specs — when truncating.
 Never truncate mid-word. Always show any truncated title to the user for
-confirmation.
+confirmation. When shortening for Kleinanzeigen, cut in this order: model
+extras first, then shorten the generic noun, then tighten what follows a
+separator. Brand, model number and the note that carries the main scope or a
+defect ("defekt", "ohne Akku") always stay.
+
+**Empty packaging says so in the title:** "Leerbox" or "Leerverpackung, kein
+Inhalt", written normally and not in capitals (Vinted's filter, below).
 
 **Never in a title:** an expiry date (no "abgelaufen 12/2020" — the expiry is
 disclosed in the description), internal folder letters (A, B, C that only tell
@@ -345,19 +382,16 @@ only if the user confirmed that state.
   With `pricing_style: verbatim`, keep the user's stated price as-is.
 - **Kleinanzeigen:** Round UP to the next full Euro. No cents supported (this
   is a platform constraint, independent of `pricing_style`).
-- **Vinted:** If the user states a Vinted price (or a general asking price),
-  keep it verbatim — e.g. "Preis: €25" → VINTED_PRICE 25. Only when the drafter
-  derives the price (price research, or the user says "you suggest") apply the
-  configured `pricing_style` — psychological: €45 → €44.99; verbatim: as
-  researched/stated.
-- **Derived prices are ONE price, formatted per platform.** When the drafter
-  derives the price, derive a single asking price and format it per platform:
-  eBay per `pricing_style`, KA rounded up to full euros, **Vinted per
-  `pricing_style` exactly like eBay**. Under `psychological`, a derived
-  VINTED_PRICE is never a round euro amount and never lower than EBAY_PRICE —
-  a cheaper Vinted price only exists when the user asked for it or named a
-  platform-specific reason. (Two v2.6.1 runs set a derived Vinted price to a
-  round euro below eBay; the user had to correct both.)
+- **Vinted:** per `pricing_style`, exactly like eBay — also when the user
+  states a round price: under `psychological`, "Preis: €25" → VINTED_PRICE
+  24.99 and €29 → 29.99; under `verbatim`, as stated.
+- **One asking price, formatted per platform.** eBay and Vinted per
+  `pricing_style`, KA rounded up to full euros. VINTED_PRICE is never lower
+  than EBAY_PRICE unless the user asked for a cheaper Vinted price or named a
+  platform-specific reason.
+- **The prices in `listing.md` are the start prices.** A later price change is
+  recorded as a line in the file's `## LIVE` section, never by rewriting these
+  fields.
 - **Price research:** Before asking the user for a price, search eBay.de for
   recent completed/sold listings for the same item. Present the average as
   context. Always let the user set the final price.
@@ -488,7 +522,7 @@ because a category is remembered as "new only": write the item's true
 chosen category and skips Vinted, with the reason, if that condition is not
 offered. For most items — electronics,
 clothing, accessories, books, games, cameras, home goods, peripherals — set
-VINTED_APPLIES=yes. If the user did not select Vinted in Step A0, set
+VINTED_APPLIES=yes. If Vinted is not among this run's platforms (Step A0), set
 VINTED_APPLIES=no regardless.
 
 **Vinted has no shipping-method field.** The form's only shipping control is
@@ -512,97 +546,58 @@ the three platforms with a quantity field.
 
 ## Shipping configuration
 
-Ask whether shipping is offered. If yes:
+Ask whether shipping is offered (A4). If yes, the scope comes from the seller
+config (`shipping_scope`), and **one table decides all three platforms.**
+Estimate the item **as packed** — dimensions and weight, from product knowledge
+and the photos — and take the first row it fits. The row is chosen by the
+packed size alone: no tier is a default, and an item that fits the envelope
+row gets the letter tier.
 
-- Ask: DE only or DE + EU?
-- Ask for Kleinanzeigen package size. **Kleinanzeigen's size picker only offers
-  Klein / Mittel / Groß — there is no "Sehr Klein".** Padded-envelope items use
-  **Klein** with envelope-friendly methods.
-  **Methods are a floor, not a fixed pair. Never switch off a larger method.**
-  Pick the smallest method the item genuinely fits, then leave every larger
-  method that KA offers switched on. The buyer chooses and pays for the method
-  they want — restricting the choice upward only costs sales and costs the
-  seller nothing (seller rule: if a buyer wants a bigger method,
-  they pay for it).
+| Packed item | `SHIPPING_KA_SIZE` | `SHIPPING_KA_METHODS` | eBay tier | `VINTED_PACKAGE_SIZE` |
+|---|---|---|---|---|
+| **Envelope** — flat and ships as-is in an envelope: longest + shortest side ≤ 37 cm, at most 5 cm thick, at most 1 kg (SIM card, thin cable, film pack, magazine, blistered batteries, thin cardboard pack) | Klein | Hermes Päckchen, DHL Paket 2 kg, Hermes S-Paket | `letter_large`; `letter_minimal` when at most 2 cm thick and 500 g | Klein |
+| **Small box** — thicker than 5 cm, or too stiff or bulky for an envelope; up to 2 kg (boxed electronics, smart-home devices, an adapter in its box, a metal CPU cooler) | Klein | DHL Paket 2 kg, Hermes S-Paket | `standard` | Mittel |
+| **Medium box** — up to 5 kg, longest + shortest side ≤ 80 cm | Mittel | DHL Paket 5 kg, Hermes M-Paket | `standard` | Mittel |
+| **Large** — heavier or bigger than that | Groß | Hermes L-Paket, DHL Paket 10 kg, 20 kg, 31,5 kg | `larger` up to 10 kg, otherwise `largest` | Groß |
 
-  - **Klein** — Hermes Päckchen **only if the item is genuinely letter-sized**:
-    the hard limit is **longest + shortest side ≤ 37 cm**, flat, no box.
-    Päckchen is simply too small for anything else, so this is a physical test,
-    not a judgement call — measure or estimate the actual parcel. A 5 m coiled
-    mains cable fails this test although it matches the
-    word "cable"; word categories like *cables, RAM, SIM cards, HDDs, small
-    peripherals* are a hint, never the test. If it fits: Hermes Päckchen **plus**
-    DHL Paket 2 kg **plus** Hermes S-Paket. If it does not: leave Päckchen off
-    and start at DHL Paket 2 kg + Hermes S-Paket.
-  - **Mittel:** DHL Paket 5 kg + Hermes M-Paket (and anything larger KA offers).
-    Note the real dialog limits — read them, do not assert them from memory:
-    Hermes M-Paket is **longest + shortest side ≤ 80 cm, ≤ 25 kg**, DHL Paket
-    5 kg allows up to **120 × 60 × 60 cm**.
-  - **Groß:** activate all four — Hermes L-Paket (ab 9,90 €), DHL Paket 10 kg
-    (10,49 €), 20 kg (18,99 €), 31,5 kg (23,99 €). KA drops the now-too-small
-    presets by itself when the size changes; you do not deselect them manually.
+How to read the table:
 
-`SHIPPING_KA_SIZE` is one of: **Klein / Mittel / Groß**. It drives the KA shipping
-methods and the Vinted package size — but **not** the eBay policy, which is chosen
-independently below.
+- **The envelope test is a measurement, not a word category.** Measure or
+  estimate the actual parcel. A 5 m coiled mains cable fails it although it is
+  "a cable"; a sealed adapter box or a rigid metal I/O shield fails it although
+  it is tiny and light. If you are not confident the item passes, it is a
+  small box.
+- **Kleinanzeigen methods are a floor.** The methods in the row are the ones
+  the lister ticks; every larger method Kleinanzeigen offers stays switched on.
+  The buyer chooses and pays for the method they want. Kleinanzeigen's size
+  picker offers only Klein / Mittel / Groß.
+- **eBay tier → policy name.** `SHIPPING_EBAY_POLICY` is the name the seller
+  config's `ebay_shipping_policies` gives for that tier, **verbatim** (exact
+  spacing and casing) — the ebay-lister selects it by name. With scope DE-only,
+  `standard` becomes `standard_de_only`. If the tier is not configured, use the
+  nearest configured tier, preferring the larger one, and tell the user; if
+  DE-only is wanted at a tier with no DE-only policy, use the DE & EU policy of
+  the right size and tell the user.
+- **Vinted size.** Vinted describes its sizes by container: Klein fits a large
+  envelope, Mittel a shoe box, Groß a moving box. Depending on the category the
+  form instead offers "Groß und schwer" (over 2 kg) or weight tiers
+  (5 / 10 / 20 / 30 kg); write one of those only when you know the category
+  offers it — the vinted-lister reads the live options and picks the smallest
+  that fits.
 
-**eBay shipping policy — estimate size/weight, pick from the configured
-policies:**
+Show the chosen row in the draft's shipping line **with the packed size and
+weight you assumed** (e.g. "ca. 20 × 12 × 8 cm, 400 g → kleiner Karton"), and
+let the user override any of the four values.
 
-The seller config's `ebay_shipping_policies` maps the account's business-policy
-names to a size ladder. Estimate the item's actual shipped dimensions and
-weight from product knowledge and the photos, then pick the policy of the
-matching tier.
-
-**`standard` is the default for practically everything — the letter tiers are a
-narrow, justified exception.** Letter-tier drafts have been corrected back to
-the `standard` policy by hand several times; the size estimate downgrades too
-eagerly. A letter tier requires the item to be genuinely small **and flat**
-— it ships in an envelope as-is. **"Flat" is a measurement, not a material:**
-a Maxibrief takes up to **35 × 25 × 5 cm and 1 kg**, so a thin cardboard pack
-is letter-tier even though it is rigid and boxed — instant-film packs
-(~11 × 8.5 × 2 cm), magazines, blister-packed batteries. A box
-barely two centimetres deep is letter format. Anything deeper
-than ~5 cm, bulky, or that would tear or bulge an envelope is `standard`,
-however light it is. **If you are not confident it fits those dimensions, it is
-`standard`.**
-
-**The letter tier has a positive trigger too — do not read the rule as "never".**
-It is the same physical test as Hermes Päckchen above: longest + shortest side
-**≤ 37 cm**, flat, ships as-is in an envelope. An item that passes that test
-takes the letter tier even though `standard` is the general default — flat
-blistered batteries, for example. An item that fails it takes `standard` even
-when it is tiny and light — a sealed-OVP adapter or a rigid metal I/O shield,
-for example. Apply the same test to both platforms in the same run — if KA gets
-Päckchen, eBay gets the letter tier, and vice versa.
-
-| Estimated shipped item | Config tier (`SHIPPING_EBAY_POLICY` = that tier's policy name) |
-|---|---|
-| Fits a Großbrief (≤ 35 × 25 × 2 cm, ≤ 500 g): SIM, single thin cable, thin flat accessory | `letter_minimal` |
-| Fits a Maxibrief (≤ 35 × 25 × 5 cm, ≤ 1 kg): thin accessory, flat adapter, film pack, magazine, thin cardboard pack | `letter_large` |
-| **Everything else — default**: any box deeper than ~5 cm or bulky item, incl. small ones (smart-home devices, thermostats, hubs, sensors, boxed electronics, speakers) | `standard` |
-| As above, **DE-only scope** | `standard_de_only` |
-| Heavier / larger boxed | `larger` |
-| Heavy and/or large | `largest` |
-
-Set `SHIPPING_EBAY_POLICY` to the configured policy name **verbatim** (exact
-spacing and casing) — the ebay-lister selects it by name. If the matching tier
-is **not configured** (the seller has no such policy), use the nearest
-configured tier — preferring the larger one — and note that to the user. If a
-DE-only scope is wanted at a tier with no DE-only policy, use the DE&EU policy
-of the right size (shipping EU as well is harmless) and note that to the user.
-
-Show the chosen eBay policy **and a one-line size/weight reasoning** to the user
-in the draft, and let them override if needed.
-
-No shipping → Kleinanzeigen only (subject to the user's Step A0 selection):
+No shipping → Kleinanzeigen only (if it is among this run's platforms):
 no eBay, and Vinted has no pickup option. Set `EBAY_APPLIES: no` and
 `VINTED_APPLIES: no` in the action file.
 
 ## Platform-specific metadata (for action file)
 
 **eBay:**
-- Listing type: Sofort-Kaufen or Auktion (ask per item)
+- Listing type: Sofort-Kaufen or Auktion, from the seller config's
+  `listing_type` (asked per item only when that says `ask`)
 - Preisvorschläge: always enabled, no minimum, no auto-accept threshold
 - Returns: `ebay_returns` from the seller config → `EBAY_RETURNS` in the
   action file
@@ -620,7 +615,8 @@ no eBay, and Vinted has no pickup option. Set `EBAY_APPLIES: no` and
   (or `Sammeln & Seltenes > Weitere Sammelgebiete > Sonstige` for pure packaging)
   and record the path in `EBAY_CATEGORY_HINT` so the lister steers there.
 
-  **The tell is the item name containing the device name.** A "Yashica Mat 124G
+  **The tell is the item name containing the device name** — or, as earlier
+  runs reported, just a product-line name (UniFi, Shelly, Hue, Sonos, Instax). A "Yashica Mat 124G
   Bereitschaftstasche" is a *bag*, yet eBay and Vinted can propose the
   camera category and offer the camera body as the catalog product. Whenever the
   title contains a device model but the item is not that device, expect every
@@ -639,7 +635,9 @@ no eBay, and Vinted has no pickup option. Set `EBAY_APPLIES: no` and
   `Foto & Camcorder > Analoge Fotografie > Fotografischer Film` (the older
   `Filme > Sofortbildfilm` path no longer exists); its required *Produktart*
   offers only Farbe / Schwarzweißfilm (plus Infrarot variants) — a colour film
-  is "Farbe", not "Farbfilm". On Kleinanzeigen, film goes to
+  is "Farbe", not "Farbfilm". Its *Filmformat* value is "120 Print" for 120
+  roll film and "Instant" for instant film (reported by earlier runs). On
+  Kleinanzeigen, film goes to
   `Elektronik > Foto > Zubehör`.
 - **`KA_CATEGORY`** (default `NONE`): the Kleinanzeigen category path as its
   picker shows it, e.g. `Elektronik > PC-Zubehör & Software > Kabel & Adapter`.
@@ -734,6 +732,13 @@ no eBay, and Vinted has no pickup option. Set `EBAY_APPLIES: no` and
   - Picture frames (Bilderrahmen): `Home > Wohnaccessoires > Rahmen` — there
     is no "Bilderrahmen" leaf and nothing under "Dekoration"; the only other
     search hit ("Kinder > Möbel & Deko > Deko & Andenken") is wrong
+- **Leaves reported by earlier runs and not re-read since** (the lister
+  verifies them): sleep and health trackers →
+  `Elektronik > Wearables > Fitness-Tracker`; computer fans →
+  `Elektronik > Computer & Zubehör > Computerteile und -komponenten >
+  Computer-Kühlung & -Lüfter` (no colour or material field there); I/O shields
+  → `Elektronik > Computer & Zubehör > Computer-Zubehör > Anderes
+  Computer-Zubehör`.
 - **Common leaf paths for menswear** (Vinted's leaf names differ from the obvious
   word — verify against this list):
   - **Two-piece suit → `Herren > Anzüge & Blazer > Anzugsets`** (NOT "Anzüge",
@@ -753,26 +758,19 @@ no eBay, and Vinted has no pickup option. Set `EBAY_APPLIES: no` and
 
 ## Workflow
 
-### Step A0: Select marketplaces
+### Step A0: Platforms
 
-Before anything else, ask which platforms to include using a multiselect
-question. Offer **only the platforms in the seller config's `platforms`**, all
-pre-selected (the common case is all of them):
+Do not ask which platforms to use. Draft for **every platform in the seller
+config's `platforms`**, unless the user's request names fewer ("nur
+Kleinanzeigen", "not on Vinted") — then only for those. A platform missing
+from the config is never drafted and not mentioned; the user adds it via
+`/listing-setup`. The draft in Step B says which platforms it covers, and the
+user can still drop one there.
 
-"Für welche Plattformen soll ich die Anzeige erstellen?"
-- [x] eBay.de
-- [x] Kleinanzeigen.de
-- [x] Vinted.de
-
-If the config names a single platform, skip the question and say which one
-you are drafting for. A platform missing from the config is not offered and
-not mentioned — the user adds it via `/listing-setup`.
-
-Record the answer. Only draft description blocks for the selected platforms.
-Set KA_APPLIES, EBAY_APPLIES, and VINTED_APPLIES accordingly (these can be
-further restricted by logic — e.g., EBAY_APPLIES=no and VINTED_APPLIES=no if
-no shipping — but they
-can never be "yes" for a platform the user deselected).
+Only draft description blocks for those platforms. Set KA_APPLIES,
+EBAY_APPLIES and VINTED_APPLIES accordingly (logic can restrict them further —
+e.g. EBAY_APPLIES=no and VINTED_APPLIES=no without shipping — but they can
+never be "yes" for a platform the user excluded).
 
 ### Step A: Gather all information
 
@@ -822,7 +820,10 @@ way the user starts a run:
 5. **Mixed source** (a temp folder *and* loose images in the base folder both
    present) → do not silently combine them. Ask the user which is the item to list.
 6. **None found** → fall back to the normal flow: ask the user what they want to
-   list and for photos (A1/A2 below).
+   list and for photos (A1/A2 below). Do not state that there are no new
+   folders: a synced folder can hold cloud placeholders ("online-only") that
+   are invisible here. If the user says they put photos there, ask them to make
+   the folder available offline and scan again.
 
 Photos discovered this way are real **on-disk files**, so they populate
 `PHOTO_FILES` directly — the "chat attachments are vision-only" caveat (A2) does
@@ -873,12 +874,14 @@ gather normally.
 **A3. Condition**
 - Ask for free-text condition description in the seller's language (translate
   it for the other language block when bilingual)
-- **Ask about functionality as its own question** ("Funktioniert alles /
-  getestet?"). "Voll funktionsfähig" may only be written if the user confirms
-  it — it is a positive claim like any other (content rule 1). If the user
-  hasn't tested the item or doesn't know, the description says "Funktion
-  nicht geprüft." instead; the dropdown condition stays whatever the visual
-  state supports.
+- **Functionality.** With `assume_functional: yes` in the seller config, do
+  not ask: an item described without a functional problem works, and the
+  description says so. Otherwise **ask about functionality as its own
+  question** ("Funktioniert alles / getestet?"): "voll funktionsfähig" may only
+  be written if the user confirms it — it is a positive claim like any other
+  (content rule 1). Either way, if the user says the item is untested or they
+  don't know, the description says "Funktion nicht geprüft." instead; the
+  dropdown condition stays whatever the visual state supports.
 - Map to the platform dropdown values for **all three** platforms using the
   unified table in "Condition rules" — `EBAY_CONDITION`, `CONDITION_DROPDOWN_KA`,
   and `VINTED_CONDITION`. Do not default to "used": ask/confirm whether the item
@@ -887,16 +890,20 @@ gather normally.
 - Default **only** if the user gives no condition detail and the item is
   evidently used: "Gebraucht mit Gebrauchsspuren." — plus the functionality
   statement per the bullet above ("aber voll funktionsfähig" if confirmed,
-  "Funktion nicht geprüft." if unknown).
+  "Funktion nicht geprüft." if unknown; with `assume_functional: yes`, silence
+  counts as confirmed).
 
 **A4. Shipping**
 - "Bietest du Versand an?"
-- If yes: scope (DE / DE+EU) + KA size (Klein/Mittel/Groß). Estimate the item's
-  shipped size/weight and pick the eBay policy from the configured ladder
-  (default: the `standard` tier), then confirm with the user.
+- If yes: the scope is `shipping_scope` from the seller config (ask "DE oder
+  DE + EU?" only when it says `ask` or is absent). Estimate the packed item's
+  size and weight and take the row of the shipping table that fits; the user
+  confirms it in the draft.
 
 **A5. Listing type and price**
-- Sofort-Kaufen or Auktion?
+- The listing type is `listing_type` from the seller config (`fixed-price` →
+  Sofort-Kaufen, `auction` → Auktion); ask "Sofort-Kaufen oder Auktion?" only
+  when it says `ask` or is absent. A request that names the type wins.
 - Research eBay.de recent sold listings, present average price
 - Ask user for price — show: "eBay: €[per pricing rules] / Kleinanzeigen: €[rounded up]
   Festpreis / Vinted: €[price] — passt das?"
@@ -940,17 +947,8 @@ file verbatim:
   fields for these; record them in the condition/product notes and the title so the
   lister can derive them. The ebay-lister fills required specifics from confidently
   known values and asks the user only when a required one isn't derivable.
-- **VINTED_PACKAGE_SIZE:** Derive from `SHIPPING_KA_SIZE`:
-  Klein → Klein / Mittel → Mittel / Groß → Groß. **Exception:** items that
-  don't belong in an envelope default to `Mittel` (shoe-box) even if the KA
-  size came out Klein — that covers electronics shipped in their original box
-  (OVP) **and rigid or bulky bare items** (a metal CPU cooler, a cast-iron
-  bracket): Vinted "Klein" means large envelope, and a stiff object that would
-  tear or bulge one ships in a small box. Depending on the category the form
-  offers either Klein / Mittel / Groß / Groß und schwer or the weight tiers
-  5 kg / 10 kg / 20 kg / 30 kg. Write `Groß und schwer` or a weight tier only
-  when you know the category offers it; otherwise keep the derived value — the
-  vinted-lister reads the live options and picks the smallest that fits.
+- **VINTED_PACKAGE_SIZE:** from the row of the shipping table (see "Shipping
+  configuration").
 
 **A6. Catalog match and title**
 - State which catalog product you'll match to
@@ -977,7 +975,7 @@ Every word, exactly as it will appear on the platforms. Not a summary. Not an
 outline. The actual sentences, the actual HTML, the actual legal disclaimers
 copied verbatim.
 
-Only include description blocks for the platforms that were selected in Step A0
+Only include description blocks for the platforms this run covers (Step A0)
 and are applicable (EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes).
 Omit description blocks for unselected or inapplicable platforms.
 
@@ -987,7 +985,9 @@ Use this exact format:
 
 === VOLLSTÄNDIGER LISTING-ENTWURF ===
 
-**PLATTFORMEN:** [eBay.de] [Kleinanzeigen.de] [Vinted.de] ← only selected ones
+**PLATTFORMEN:** [eBay.de] [Kleinanzeigen.de] [Vinted.de] ← only the ones this run covers
+
+[If a value came from the seller config without a question: **ANNAHMEN AUS DEINER KONFIGURATION:** [e.g. Sofort-Kaufen / Versand DE + EU / voll funktionsfähig]]
 
 **TITEL:** [title]
 [If a shorter KA title was needed: **KA-TITEL (≤65 Zeichen):** [ka title]]
@@ -997,12 +997,12 @@ Use this exact format:
 
 **ZUSTAND:** eBay: [EBAY_CONDITION] (Beschreibung: "[condition text in German]") / KA: [dropdown value] / Vinted: [VINTED_CONDITION]
 
-**VERSAND:** KA [Klein/Mittel/Groß] / eBay [exact policy name] ([one-line size/weight reasoning])
+**VERSAND:** [packed size and weight you assumed → row of the shipping table] / KA [Klein/Mittel/Groß]: [methods] / eBay [exact policy name] / Vinted [size]
 (or: Kein Versand — nur Kleinanzeigen, kein eBay, kein Vinted)
 
 **ANGEBOTSTYP:** [Sofort-Kaufen / Auktion ab €X] / Preisvorschläge: Aktiviert
 
-**PREISE:** eBay €[per pricing rules] / KA €[full euro] / Vinted €[price — verbatim if user-stated, per pricing_style if derived]
+**PREISE:** eBay €[per pricing rules] / KA €[full euro] / Vinted €[per pricing rules]
 
 [If KA_CATEGORY is set: **KLEINANZEIGEN-KATEGORIE:** [path]]
 
@@ -1264,9 +1264,9 @@ Once approved:
    stays down, you run out of context, only the draft was wanted — add to
    `feedback.md` yourself before you stop (create it if it does not exist
    yet), describing how far the run got and why it ended. Never end a run with
-   the folder lacking one. Writing learnings to project memory instead does
-   **not** discharge this — both get written, and the run folder is the one
-   the developer reads.
+   the folder lacking one. Notes written anywhere else (a project or space
+   memory) do **not** discharge this and do not reach the plugin's developer:
+   what a run learned goes into `feedback.md`.
 
 ## Action file format
 

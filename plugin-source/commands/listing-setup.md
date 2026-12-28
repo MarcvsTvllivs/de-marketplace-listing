@@ -30,9 +30,9 @@ session; in Claude Code it is the project directory.
    multiselect/option questions where natural):
 
    - **Platforms** (first): which of eBay.de, Kleinanzeigen.de, Vinted.de the
-     user sells on (`platforms`, multiselect, all three offered). Only the
-     chosen ones are offered per run; they can add one later by re-running this
-     command. Skip every later question that belongs to a platform they did
+     user sells on (`platforms`, multiselect, all three offered). Every
+     run drafts for all chosen ones unless a request names fewer; they can add
+     one later by re-running this command. Skip every later question that belongs to a platform they did
      not pick.
    - **Location:** city (`location`), ZIP form for forms that require it
      (`location_zip`), and — Kleinanzeigen only — the pickup area named in the
@@ -44,6 +44,13 @@ session; in Claude Code it is the project directory.
      German private sellers, **not legal advice**; their protective effect is
      strongest for private sales of used goods and can be legally ineffective
      for new items. The user must actively choose yes.
+   - **Standing answers** (so the drafter stops asking them per item):
+     `listing_type` (fixed-price, auction, or ask per item — eBay only),
+     `shipping_scope` (de+eu, de-only, or ask per item) and
+     `assume_functional` (yes/no). For `assume_functional`, state plainly what
+     yes means: every item they describe without naming a functional problem is
+     listed as "voll funktionsfähig" without a question. The user must actively
+     choose yes.
    - **Selling preferences:** `pricing_style` (psychological .99 vs verbatim);
      Kleinanzeigen only: `ka_direkt_kaufen` (yes/no); eBay only:
      `ebay_returns` (the exact label of their returns choice on eBay, default
@@ -57,7 +64,7 @@ session; in Claude Code it is the project directory.
    `larger` / `largest` — see the template's comments for what each tier
    means). Rules:
    - Names must match the account **verbatim** — exact spacing and casing.
-   - `standard` (the default tier) is required; the other tiers are optional
+   - `standard` is required; the other tiers are optional
      and are simply omitted from the config when the user has no such policy.
    - If the user has no business policies yet, point them to the README
      section **"eBay shipping policies"** for a step-by-step guide to creating
