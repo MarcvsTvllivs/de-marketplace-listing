@@ -15,7 +15,7 @@ description: >
 
 # Listing Drafter — eBay.de, Kleinanzeigen.de & Vinted.de
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.6.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.7.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: gather item information, write the complete listing descriptions for
 the seller's platforms, get user approval, save an action file, then hand off
@@ -277,32 +277,8 @@ shorten, or alter in any way.
 plain-text forms for each platform) live as a copy-paste file at
 `${CLAUDE_PLUGIN_ROOT}/templates/disclaimers.md`. When assembling the action
 file, copy the blocks from that file rather than reproducing this legal text
-from memory — the validator enforces the exact wording. The text is reproduced
-inline below for reference.
-
-### eBay — German (use EXACTLY this text):
-
-```
-Die Ware wird unter Ausschluss jeglicher Gewährleistung verkauft. Der Ausschluss gilt nicht für Schadenersatzansprüche aus grob fahrlässiger bzw. vorsätzlicher Verletzung von Pflichten des Verkäufers sowie für jede Verletzung von Leben, Körper und Gesundheit.
-
-Zwischenverkauf vorbehalten.
-```
-
-### eBay — English (use EXACTLY this text):
-
-```
-This item is sold without any warranty. This exclusion does not apply to claims for damages arising from grossly negligent or intentional breach of duty by the seller, nor to any injury to life, body, or health.
-
-Subject to prior sale.
-```
-
-### Kleinanzeigen — German only (use EXACTLY this text — different from eBay):
-
-```
-Die Ware wird unter Ausschluss jeglicher Gewährleistung verkauft. Der Ausschluss gilt nicht für Schadenersatzansprüche aus grob fahrlässiger bzw. vorsätzlicher Verletzung von Pflichten des Verkäufers sowie für jede Verletzung von Leben, Körper und Gesundheit.
-
-Zwischenverkauf bleibt stets vorbehalten. Vertragsannahme erfolgt bei Versand durch Absendung, bei Abholung durch Übergabe.
-```
+from memory — the validator enforces the exact wording. That file is the only
+place the texts are written out.
 
 The Kleinanzeigen disclaimer has a **longer "Zwischenverkauf" sentence** — the
 two versions are not interchangeable. On eBay, wrap the disclaimer in `<small>`

@@ -2,9 +2,9 @@
 <!-- PASTE these blocks verbatim into the action file's description sections —
      do NOT retype them from memory (transcription drift causes validator
      failures and is wasted output). The validator enforces these exact texts. -->
-<!-- This file is the single source of truth; the listing-drafter SKILL.md
-     reproduces the same text inline for readability, and the validator hard-codes
-     it for enforcement. If any disclaimer ever changes, update all three. -->
+<!-- This file is the single source of truth for the drafter; the validator
+     hard-codes the same texts for enforcement. If any disclaimer ever changes,
+     update both. -->
 
 ## eBay — German (inside the eBay German block, each paragraph wrapped in <small>)
 

@@ -24,6 +24,16 @@ gate() {
     || { echo "ERROR: golden fixture failed validation"; exit 1; }
   python3 "$ROOT/evals/test_validate_action_file.py" || { echo "ERROR: validator self-check failed"; exit 1; }
   echo "==> Validator gate passed"
+  # The skill text has a budget. It grew by a rule per run report until runs got
+  # worse, not better: trim before adding, or raise the number here on purpose.
+  local budget=3050 total
+  total=$(cat "$SRC"/skills/*/SKILL.md "$SRC/templates/lister-rules.md" | wc -l | tr -d ' ')
+  [[ "$total" -le "$budget" ]] || { echo "ERROR: skill text is $total lines, budget is $budget"; exit 1; }
+  # No dated incident narration: a rule states what to do, not when it went wrong.
+  if grep -n -E '20[0-9]{2}-[0-9]{2}-[0-9]{2}' "$SRC"/skills/*/SKILL.md "$SRC/templates/lister-rules.md"; then
+    echo "ERROR: a date in the skill text (lines above): keep the rule, drop the incident"; exit 1
+  fi
+  echo "==> Skill text: $total of $budget lines, no dates"
 }
 ARCHIVE="$ROOT/de-marketplace-listing-$VERSION.plugin"
 CACHE="$HOME/.claude/plugins/cache/local-desktop-app-uploads/de-marketplace-listing/$VERSION"
