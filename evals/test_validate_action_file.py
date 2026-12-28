@@ -237,7 +237,13 @@ MUST_PASS = {
     "eBay does not apply but LISTING_TYPE is still written (older files)": (setf("LISTING_TYPE", "Sofort-Kaufen", NO_EBAY), CFG),
     "no shipping: Kleinanzeigen pickup only": (PICKUP_ONLY, CFG),
     "shipped listing without pickup": (rep("Abholung in Musterstadt-Altstadt oder Versand nach Vorkasse.", "Versand nach Vorkasse."), CFG),
-    "later-added fields absent (older action file)": (drop("EBAY_RETURNS", drop("KA_DIREKT_KAUFEN", drop("EBAY_CATEGORY_HINT"))), CFG),
+    "later-added fields absent (older action file)": (drop("EBAY_RETURNS", drop("KA_DIREKT_KAUFEN", drop("EBAY_CATEGORY_HINT", drop("KA_CATEGORY")))), CFG),
+    "categories recorded: a Kleinanzeigen path and an eBay category id": (
+        setmany(KA_CATEGORY="Elektronik > PC-Zubehör & Software > Weiteres PC-Zubehör",
+                EBAY_CATEGORY_HINT="Computer, Tablets & Netzwerk > Tastaturen, Mäuse & Pointing > Mäuse (caty 12345)"), CFG),
+    "the listers' LIVE record after the last block is not read": (
+        GOLD + '\n## LIVE\n2026-01-02 kleinanzeigen draft - price 999 category "Elektronik" changed: price 45 → 999\nKA_PRICE: 999\n',
+        CFG, (), "KA_PRICE"),
     "VINTED_SHIPPING still present (retired, ignored)": (rep("VINTED_BRAND:", "VINTED_SHIPPING: DHL\nVINTED_BRAND:"), CFG),
     "older PLUGIN_VERSION": (setf("PLUGIN_VERSION", "2.5.6"), CFG),
     "defective item with the live eBay label": (

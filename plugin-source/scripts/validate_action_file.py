@@ -52,6 +52,9 @@ REQUIRED_FIELDS = [
 # EBAY_CATEGORY_HINT joined the format later and get a default when an older
 # action file lacks them (apply_defaults). VINTED_SHIPPING is retired — the
 # Vinted form has no shipping-method control — and is ignored when present.
+# KA_CATEGORY is optional free text; the Kleinanzeigen lister checks it against
+# the live picker. Nothing after the last description block is read: the
+# listers append their `## LIVE` record there.
 
 ENUMS = {
     # NONE follows the platform (check_none_follows_platform): allowed here,

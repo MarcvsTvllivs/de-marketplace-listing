@@ -11,7 +11,7 @@ description: >
 
 # eBay Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.3.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.4.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the eBay listing form field by
 field, and save a draft. You make no content decisions — the action file contains
@@ -201,12 +201,15 @@ entirely.
 
 ### 1. Navigate, then category / catalog
 
-1. Navigate to `https://www.ebay.de/sell/create`. The prelist search box
+1. **If `EBAY_CATEGORY_HINT` carries a category id** (written as
+   `(caty 4201)` after the path), skip the search box and open the identify URL
+   below with `&caty=[id]` — it lands in that category at once.
+   Otherwise navigate to `https://www.ebay.de/sell/create`. The prelist search box
    ("Was möchten Sie verkaufen?") sometimes **accepts no keyboard input**
    (neither `type` nor JS value-setting registers). If the search box is unresponsive, **skip it** and navigate directly to the
    identify URL:
    `https://www.ebay.de/sl/prelist/identify?title=[URL-encoded ITEM_TITLE]&isUid=false&sr=sug`
-   (add `&caty=[id]` when you know the eBay category ID). This goes straight to
+   (add `&caty=[id]` when the hint carries an id). This goes straight to
    the condition dialog, bypassing the flaky search box. **The `title=` parameter
    is not optional** — opening `/sl/prelist/identify` bare gives a category dialog
    with no free-text field at all, leaving no way to enter the item.
@@ -232,9 +235,11 @@ entirely.
 4. **Honor `EBAY_CATEGORY_HINT`:** If the action file sets
    `EBAY_CATEGORY_HINT` to something other than `NONE`, the prelist suggestion
    is known-wrong for this item type (e.g. a Leerbox that must not go in the
-   device category). After the prelist, change the category in the main form
-   via **Artikelkategorie > Bearbeiten > Erste Kategorie** and search for the
-   hint term. Verify the selected category matches the hint before continuing.
+   device category). If the id in the URL already put the form in the hinted
+   category, only verify that. Otherwise, after the prelist, change the
+   category in the main form via **Artikelkategorie > Bearbeiten > Erste
+   Kategorie** and search for the hint term. Verify the selected category
+   matches the hint before continuing.
 
 **NEVER type an EAN into the Artikelmerkmale EAN field.** Leave it empty even
 when `EBAY_CATALOG_EAN` holds a valid EAN and eBay flags the field as
@@ -609,6 +614,20 @@ Pause and tell the user. Wait for them to handle it, then resume.
 Report the eBay draft URL. The kleinanzeigen-lister skill handles the KA draft
 when KA_APPLIES is "yes", and the vinted-lister skill handles the Vinted draft
 when VINTED_APPLIES is "yes".
+
+**Record what is on the platform — one line in `listing.md`.** Once the save
+is verified, append one line to a `## LIVE` section at the very end of
+`listing.md` (add the heading if it is not there yet). Never change anything
+above that heading, and never change an earlier line:
+`[YYYY-MM-DD] [ebay / kleinanzeigen / vinted] draft [draft or item id, or - if the platform shows none] price [price read from the form] category "[category path as selected]"`
+If the form holds anything the action file does not say — a category, colour,
+package size or shipping method you had to substitute, a price or title the
+platform changed and you could not restore — add
+`changed: [field] [value in the file] → [value on the form]` to that line and
+say so when you report this platform's result. A platform that was skipped or
+abandoned gets its line too: `[YYYY-MM-DD] [platform] skipped: [reason]`. If the
+draft is changed again later in this conversation (a corrected price, a second
+attempt), add a further line; the earlier ones stay.
 
 **Run feedback — append your section.** The drafter created `feedback.md` in the
 run folder (`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`).

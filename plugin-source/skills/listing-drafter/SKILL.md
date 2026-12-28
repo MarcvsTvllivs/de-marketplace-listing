@@ -15,7 +15,7 @@ description: >
 
 # Listing Drafter — eBay.de, Kleinanzeigen.de & Vinted.de
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.3.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.4.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: gather item information, ask which platforms to list on, write the
 complete listing descriptions for those platforms only, get user approval, save
@@ -631,12 +631,21 @@ no eBay, and Vinted has no pickup option. Set `EBAY_APPLIES: no` and
   cross-category items, niche categories), set this field to the correct
   category path or search term. The ebay-lister uses it to steer the category
   picker. Leave `NONE` for normal items where the prelist search is expected to
-  find the right category. Known paths: instant film and film rolls live in
+  find the right category. **If you know the numeric eBay category id** (from
+  an earlier listing of the same kind or a read-only lookup), append it as
+  `(caty [id])`, e.g. `… > Fotografischer Film (caty 4201)` — also for a normal
+  item: the lister opens the form in that category at once. Never guess an id.
+  Known paths: instant film and film rolls live in
   `Foto & Camcorder > Analoge Fotografie > Fotografischer Film` (the older
   `Filme > Sofortbildfilm` path no longer exists); its required *Produktart*
   offers only Farbe / Schwarzweißfilm (plus Infrarot variants) — a colour film
   is "Farbe", not "Farbfilm". On Kleinanzeigen, film goes to
   `Elektronik > Foto > Zubehör`.
+- **`KA_CATEGORY`** (default `NONE`): the Kleinanzeigen category path as its
+  picker shows it, e.g. `Elektronik > PC-Zubehör & Software > Kabel & Adapter`.
+  Set it whenever you know the path, so the category is part of what the user
+  approves and a later re-listing lands in the same place. With `NONE` the
+  lister chooses by item type and records its choice in `## LIVE`.
 
 **Kleinanzeigen:**
 - Price type: always Festpreis
@@ -995,6 +1004,8 @@ Use this exact format:
 
 **PREISE:** eBay €[per pricing rules] / KA €[full euro] / Vinted €[price — verbatim if user-stated, per pricing_style if derived]
 
+[If KA_CATEGORY is set: **KLEINANZEIGEN-KATEGORIE:** [path]]
+
 [If VINTED_APPLIES=yes: **VINTED-DETAILS:** Kategorie: [exact leaf path] / Marke: [brand or "Keine Marke erkannt"] / Farbe: [color(s)] / Größe: [size or "—"] / Paketgröße: [Klein/Mittel/Groß]]
 
 **FOTOS:** [count] Fotos ([werden beim Erstellen der Entwürfe automatisch hochgeladen / keine Dateipfade gefunden — du lädst sie manuell hoch])
@@ -1295,7 +1306,8 @@ SHIPPING_EBAY_POLICY: [exact policy name from the seller config's ebay_shipping_
 EBAY_RETURNS: [ebay_returns from the seller config, e.g. No Return Accepted / NONE if EBAY_APPLIES is no]
 EBAY_CATALOG_PRODUCT: [catalog product name / NONE]
 EBAY_CATALOG_EAN: [EAN / NONE]
-EBAY_CATEGORY_HINT: [category path or search term for the ebay-lister to steer to — use when the prelist suggestion is known-wrong (Leerbox, cross-category items) / NONE]
+EBAY_CATEGORY_HINT: [category path or search term for the ebay-lister to steer to — use when the prelist suggestion is known-wrong (Leerbox, cross-category items); append "(caty [id])" when the numeric category id is known / NONE]
+KA_CATEGORY: [category path on kleinanzeigen.de as its picker shows it, e.g. "Elektronik > PC-Zubehör & Software > Kabel & Adapter" / NONE]
 PHOTO_COUNT: [number]
 PHOTO_FILES: [comma-separated absolute paths to the staged photos inside the item folder (NN.jpg …), in display order / NONE]
 LOCATION: [location from the seller config, or location_zip if the form needs a ZIP]
@@ -1341,3 +1353,9 @@ that block, no ---.
 Omit this section entirely if VINTED_APPLIES is no.]
 ===VINTED_DESCRIPTION_END===
 ```
+
+**The file can grow a `## LIVE` section at its end.** Each lister appends one
+line there after its save: what is on the platform (draft or item id, price,
+category, anything it had to substitute). It is the listers' record, not part
+of the format above and not checked by the validator. When you rewrite an
+existing `listing.md`, keep that section verbatim.

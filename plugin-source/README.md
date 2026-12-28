@@ -36,7 +36,10 @@ Each run lives in its own folder under `Listings/` —
 processed photos, and a short `feedback.md` the skills write at the end of the
 run (candid developer notes on what worked and what was awkward, so the plugin
 can keep improving). Point the plugin's maintainer at those `feedback.md` files
-to drive the next round of fixes.
+to drive the next round of fixes. After each draft is saved, the lister also
+appends one line to a `## LIVE` section at the end of `listing.md`: the draft
+or item id, the price and the category that are actually on the platform, and
+anything it had to substitute.
 
 ---
 

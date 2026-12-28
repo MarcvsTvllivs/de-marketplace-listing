@@ -12,7 +12,7 @@ description: >
 
 # Vinted Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.3.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.4.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the Vinted listing form, and
 save a draft. You make no content decisions — all approved content is in the
@@ -534,6 +534,20 @@ and not live. **This is the only platform with a stable per-item draft link**
 (eBay and Kleinanzeigen drafts have just a drafts-list URL), so it must always
 appear in the final summary — capture it at save time from the "Entwürfe" tab,
 not only when the user asks for it.
+
+**Record what is on the platform — one line in `listing.md`.** Once the save
+is verified, append one line to a `## LIVE` section at the very end of
+`listing.md` (add the heading if it is not there yet). Never change anything
+above that heading, and never change an earlier line:
+`[YYYY-MM-DD] [ebay / kleinanzeigen / vinted] draft [draft or item id, or - if the platform shows none] price [price read from the form] category "[category path as selected]"`
+If the form holds anything the action file does not say — a category, colour,
+package size or shipping method you had to substitute, a price or title the
+platform changed and you could not restore — add
+`changed: [field] [value in the file] → [value on the form]` to that line and
+say so when you report this platform's result. A platform that was skipped or
+abandoned gets its line too: `[YYYY-MM-DD] [platform] skipped: [reason]`. If the
+draft is changed again later in this conversation (a corrected price, a second
+attempt), add a further line; the earlier ones stay.
 
 **Run feedback — append your section.** The drafter created `feedback.md` in the
 run folder (`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`).

@@ -12,7 +12,7 @@ description: >
 
 # Kleinanzeigen Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.3.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.4.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the Kleinanzeigen listing form,
 and save a draft. You make no content decisions — the action file contains all
@@ -75,7 +75,10 @@ Navigate to `https://www.kleinanzeigen.de/p-anzeige-aufgeben.html`
 
 ### 2. Select category
 
-Select the appropriate category for the item type. Important:
+If `KA_CATEGORY` is set, select exactly that path. If a level of it does not
+exist in the picker, select the closest existing category and record the
+substitution in your `## LIVE` line. If `KA_CATEGORY` is `NONE` or absent,
+select the appropriate category for the item type. Important:
 
 - Desktop PCs and thin clients: **Elektronik > PCs** — there is no "Computer"
   intermediate level on Kleinanzeigen. Do not try "Elektronik > Computer > ...".
@@ -303,8 +306,8 @@ platform's result, and note it in your `feedback.md` section.
 - **Price** — `KA_PRICE`.
 - **Condition** — `CONDITION_DROPDOWN_KA` (skip if this category has no Zustand
   field).
-- **Category** — still the path you selected in step 2; the action file names
-  no Kleinanzeigen category.
+- **Category** — `KA_CATEGORY` when it is set, otherwise still the path you
+  selected in step 2.
 - **Shipping** — the Versandmethoden row lists every method named in
   `SHIPPING_KA_METHODS`, and Hermes Päckchen only if it is named (step 4); or
   "Nur Abholung" when `SHIPPING_OFFERED` is "no".
@@ -386,6 +389,20 @@ Pause and tell the user. Wait for them to handle it, then resume.
 Report the Kleinanzeigen draft URL. The ebay-lister skill handles the eBay
 draft (if EBAY_APPLIES is "yes") and the vinted-lister skill handles the
 Vinted draft (if VINTED_APPLIES is "yes").
+
+**Record what is on the platform — one line in `listing.md`.** Once the save
+is verified, append one line to a `## LIVE` section at the very end of
+`listing.md` (add the heading if it is not there yet). Never change anything
+above that heading, and never change an earlier line:
+`[YYYY-MM-DD] [ebay / kleinanzeigen / vinted] draft [draft or item id, or - if the platform shows none] price [price read from the form] category "[category path as selected]"`
+If the form holds anything the action file does not say — a category, colour,
+package size or shipping method you had to substitute, a price or title the
+platform changed and you could not restore — add
+`changed: [field] [value in the file] → [value on the form]` to that line and
+say so when you report this platform's result. A platform that was skipped or
+abandoned gets its line too: `[YYYY-MM-DD] [platform] skipped: [reason]`. If the
+draft is changed again later in this conversation (a corrected price, a second
+attempt), add a further line; the earlier ones stay.
 
 **Run feedback — append your section.** The drafter created `feedback.md` in the
 run folder (`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`).

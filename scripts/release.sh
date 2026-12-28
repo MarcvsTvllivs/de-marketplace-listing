@@ -3,16 +3,28 @@
 # to all three live locations, byte-verify, and build the .plugin archive.
 #
 # Usage: scripts/release.sh <version>        e.g. scripts/release.sh 2.5.9
+#        scripts/release.sh --check          run the gate only and say whether the
+#                                            account copy is older than the newest archive
 #
 # Does NOT commit/push (commit messages are bespoke) and does NOT restart
 # the Claude app (user does that manually). Safe to re-run after a failure.
 set -euo pipefail
 
-VERSION="${1:?usage: release.sh <version>}"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ERROR: version must be X.Y.Z, got '$VERSION'"; exit 1; }
+VERSION="${1:?usage: release.sh <version> | --check}"
+[[ "$VERSION" == "--check" || "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ERROR: version must be X.Y.Z, got '$VERSION'"; exit 1; }
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/plugin-source"
+
+gate() {
+  python3 -c "import json; json.load(open('$ROOT/evals/evals.json'))" \
+    || { echo "ERROR: evals.json is not valid JSON"; exit 1; }
+  python3 "$SRC/scripts/validate_action_file.py" "$ROOT/evals/fixtures/sample-action-file.md" \
+    "$ROOT/evals/fixtures/test-config.md" \
+    || { echo "ERROR: golden fixture failed validation"; exit 1; }
+  python3 "$ROOT/evals/test_validate_action_file.py" || { echo "ERROR: validator self-check failed"; exit 1; }
+  echo "==> Validator gate passed"
+}
 ARCHIVE="$ROOT/de-marketplace-listing-$VERSION.plugin"
 CACHE="$HOME/.claude/plugins/cache/local-desktop-app-uploads/de-marketplace-listing/$VERSION"
 
@@ -33,6 +45,32 @@ find_target() { # newest match wins; the session dir changes over time
 }
 RPM="$(find_target "*/rpm/plugin_01WmsnTfPwfzreKj4Ezh2Kmx" "rpm")"
 COWORK="$(find_target "*/cowork_plugins/marketplaces/local-desktop-app-uploads/de-marketplace-listing" "cowork source")"
+
+# --- --check: gate only, then compare the account copy with the newest archive --
+# The app's rpm/manifest.json records when the account ("My Uploads") copy was
+# last replaced, as of the app's last sync. Older than the archive = not uploaded.
+if [[ "$VERSION" == "--check" ]]; then
+  gate
+  python3 - "$SRC" "$ROOT" "$(dirname "$RPM")/manifest.json" <<'PY'
+import datetime, glob, json, os, sys
+src, root, manifest = sys.argv[1:]
+print("==> Source version:", json.load(open(f"{src}/.claude-plugin/plugin.json"))["version"])
+archives = sorted(glob.glob(f"{root}/de-marketplace-listing-*.plugin"), key=os.path.getmtime)
+if not archives:
+    sys.exit("==> No archive in the repo root yet: run release.sh <version>")
+built = datetime.datetime.fromtimestamp(os.path.getmtime(archives[-1]), datetime.timezone.utc)
+print(f"==> Newest archive: {os.path.basename(archives[-1])}, built {built:%Y-%m-%d %H:%M} UTC")
+entry = next((p for p in json.load(open(manifest))["plugins"] if p.get("name") == "de-marketplace-listing"), None)
+if entry is None:
+    sys.exit("==> The app's manifest has no account copy of the plugin")
+uploaded = datetime.datetime.fromisoformat(entry["updatedAt"].replace("Z", "+00:00"))
+print(f"==> Account copy last replaced: {uploaded:%Y-%m-%d %H:%M} UTC (as of the app's last sync)")
+if uploaded < built:
+    sys.exit("==> NOT UPLOADED: the account copy is older than the archive, so the app still runs the previous upload")
+print("==> The account copy is newer than the archive")
+PY
+  exit 0
+fi
 
 echo "==> Releasing $VERSION"
 echo "    rpm:    $RPM"
@@ -58,13 +96,7 @@ done
 echo "==> Version bumped in ${#BUMPED[@]} files"
 
 # --- 2. validation gate --------------------------------------------------------
-python3 -c "import json; json.load(open('$ROOT/evals/evals.json'))" \
-  || { echo "ERROR: evals.json is not valid JSON"; exit 1; }
-python3 "$SRC/scripts/validate_action_file.py" "$ROOT/evals/fixtures/sample-action-file.md" \
-  "$ROOT/evals/fixtures/test-config.md" \
-  || { echo "ERROR: golden fixture failed validation"; exit 1; }
-python3 "$ROOT/evals/test_validate_action_file.py" || { echo "ERROR: validator self-check failed"; exit 1; }
-echo "==> Validator gate passed"
+gate
 
 # --- 3. deploy (rpm keeps its leftover .git/.gitignore untouched) --------------
 mkdir -p "$CACHE"
