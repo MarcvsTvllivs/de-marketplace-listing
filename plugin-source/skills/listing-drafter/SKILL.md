@@ -15,7 +15,7 @@ description: >
 
 # Listing Drafter — eBay.de, Kleinanzeigen.de & Vinted.de
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.5.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.6.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: gather item information, write the complete listing descriptions for
 the seller's platforms, get user approval, save an action file, then hand off
@@ -833,6 +833,27 @@ deletes it once its photos are safely copied into the item folder).
 If the user *did* name a specific item or attach chat photos, skip this scan and
 gather normally.
 
+**A0c. Listed this product before? Start from that folder.**
+
+Before the interview, look in `Listings/` for an earlier folder of the **same
+product** — same brand and model in the folder name or its `ITEM_TITLE`; the
+newest one wins. If there is one, read its `listing.md` and build on it:
+
+- Reuse its titles, description text, categories, catalog data, Vinted fields
+  and shipping row. Ask only for what can differ between two units: condition
+  and defects, scope of delivery, price, photos, and a date that belongs to the
+  unit (an issue number, an expiry date).
+- Check the reused text against the rules in this skill — the earlier listing
+  may predate them (a title with an expiry date, a Vinted price that does not
+  follow the pricing style). The validator decides, not the old file.
+- If its `## LIVE` section shows the price it was listed at, name that price in
+  the price step.
+- In Step B, put one line above the draft: `GRUNDLAGE: [earlier folder]` and
+  `GEÄNDERT: [what differs from it]`, so the user can read the differences
+  first. The draft below it is still complete, and approval is still per item.
+
+No earlier folder, or a different variant of the product → the normal interview.
+
 **A1. Product identification**
 - Item name, brand, EAN or model number (ask if not provided and not obvious)
 - Look up the model number — confirm with the user what you found
@@ -1233,10 +1254,11 @@ Once approved:
 
 5. **Create `feedback.md`** in the run folder as soon as the validator exits 0
    and before any lister runs. First line exactly
-   `> Plugin v[PLUGIN_VERSION] — Lauf [YYYY-MM-DD] — Modell [model], Effort [effort]`
+   `> Plugin v[PLUGIN_VERSION] — Lauf [YYYY-MM-DD], Start [HH:MM] — Modell [model]`
    (the version from the **Plugin version:** line at the top of this skill; the
-   model and reasoning effort you are running with, `unbekannt` only when you
-   genuinely cannot tell), then your own notes on the drafting: what went
+   time this run started, from the shell (`date +%H:%M` at the start of Step
+   A); the model you are running as, `unbekannt` only when you genuinely cannot
+   tell), then your own notes on the drafting: what went
    smoothly, what the user corrected, anything you were unsure about. Then
    **tell the user** the path where the action file was saved.
 

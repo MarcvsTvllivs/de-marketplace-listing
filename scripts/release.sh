@@ -66,7 +66,7 @@ if entry is None:
 uploaded = datetime.datetime.fromisoformat(entry["updatedAt"].replace("Z", "+00:00"))
 print(f"==> Account copy last replaced: {uploaded:%Y-%m-%d %H:%M} UTC (as of the app's last sync)")
 if uploaded < built:
-    sys.exit("==> NOT UPLOADED: the account copy is older than the archive, so the app still runs the previous upload")
+    sys.exit("==> NOT UPLOADED: the account copy is older than the archive. Desktop sessions on this Mac load the local copies; every other device still gets the previous upload")
 print("==> The account copy is newer than the archive")
 PY
   exit 0
@@ -135,10 +135,9 @@ diff <(echo "$expected") <(echo "$actual") \
   || { echo "ERROR: archive file list does not match source"; exit 1; }
 echo "==> Archive: $ARCHIVE ($(echo "$actual" | wc -l | tr -d ' ') files, $(du -h "$ARCHIVE" | cut -f1 | tr -d ' '))"
 
-echo "==> DONE, LOCALLY. Remaining: git commit + push, then the deploy is NOT finished until you"
-echo "    UPLOAD $ARCHIVE to the account's plugin \"My Uploads\"."
-echo "    WHY THIS MATTERS: for a plugin present in My Uploads, the Claude app loads the ACCOUNT"
-echo "    copy, not what this script writes to rpm/cowork/cache (main.log: \"exists in both remote"
-echo "    and local. Using remote.\"). So without the upload, NOTHING you changed here actually runs."
-echo "    No CLI exists for it: Settings -> Plugins -> Add -> Upload plugin -> pick the .plugin ->"
-echo "    Upload -> Replace. Claude can do this via the claude.ai Plugins page on request."
+echo "==> DONE, LOCALLY. Remaining: git commit + push, then UPLOAD $ARCHIVE to the account's"
+echo "    plugin \"My Uploads\" (Settings -> Plugins -> Add -> Upload plugin -> Replace). No CLI exists for it."
+echo "    Desktop-app sessions on this Mac already load what this script deployed: rpm/ is the app's"
+echo "    local copy of the account plugin, and the app re-downloads it only when the account copy"
+echo "    changes. The upload is the durable copy and the only one other devices get."
+echo "    scripts/release.sh --check tells whether the account copy is older than the archive."

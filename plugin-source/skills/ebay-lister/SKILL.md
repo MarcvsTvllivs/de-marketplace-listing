@@ -11,7 +11,7 @@ description: >
 
 # eBay Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.5.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.6.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the eBay listing form field by
 field, and save a draft. You make no content decisions — the action file contains
@@ -28,17 +28,35 @@ from a failing action file, and do not "fix" listing content yourself here.
 
 ## Browser rules
 
-**Chrome MCP only.** Use ONLY `mcp__Claude_in_Chrome__*` tools for all browser
-work.
+**Claude in Chrome only.** Do all browser work with the tools of the Claude in
+Chrome extension — `navigate`, `computer`, `find`, `form_input`,
+`javascript_tool`, `file_upload`, `browser_batch` and their siblings (their
+full names carry `claude-in-chrome` or `Claude_in_Chrome`, depending on the
+client). The extension acts in the seller's own logged-in Chrome. Use no other
+browser tool, even when one is available: not a built-in or preview browser,
+and not computer-use.
 
-- Never use `mcp__computer-use__*` for any browser action — not navigation, not
+- Never use computer-use tools for any browser action — not navigation, not
   clicking, not filling fields.
 - Never use clipboard (`write_clipboard` / `read_clipboard`) to transfer text
-  into a browser. Use `mcp__Claude_in_Chrome__form_input` or
-  `mcp__Claude_in_Chrome__javascript_tool` instead — even for long description
+  into a browser. Use `form_input` or
+  `javascript_tool` instead — even for long description
   texts where paste might seem expedient.
-- If a Chrome MCP action fails, diagnose the issue. Do not silently fall back to
+- If a Claude in Chrome action fails, diagnose the issue. Do not silently fall back to
   computer-use.
+
+**Tool-call shapes — check these before you send.** Most rejected calls in past
+runs broke one of them:
+
+- A `browser_batch` item is `{name, input}`. `name` is a tool (`computer`,
+  `navigate`, `javascript_tool`, `find`, `form_input`, `read_page`), never an
+  action: clicks, typing, scrolling, screenshots and waits are `action` values
+  of `computer`. `input` is exactly what the tool takes on its own, including
+  `tabId`.
+- `javascript_tool` needs `action: "javascript_exec"` and the code in `text`.
+  The result is the last expression — no top-level `return`.
+- A `wait` is at most 10 seconds. Wait longer by repeating it.
+- `scroll_amount` is at most 10. `type` needs a non-empty `text`.
 
 ## Verification — prefer cheap JS reads over screenshots
 
@@ -529,7 +547,7 @@ file picker dialog you cannot see or close. Instead:
 1. Locate the hidden file input in the Fotos section: use `find` ("file input
    for photo upload") or `read_page`. The target is an `<input type="file">`,
    typically hidden, with an image `accept` attribute.
-2. Upload with `mcp__Claude_in_Chrome__file_upload`, passing the input's ref
+2. Upload with `file_upload`, passing the input's ref
    and a path from `PHOTO_FILES`. **One photo per call**, in `PHOTO_FILES`
    order, and **at most ONE `file_upload` per `browser_batch`** — the 10 MB
    size cap applies to the combined payload of the whole batch, not per call.
@@ -603,9 +621,8 @@ a new one — give its auto-save 4–5 seconds, and report what cannot be matche
 **Batch browser actions — mandatory.** Run sequential browser steps (clicks,
 waits, screenshots, verification reads, **and JS state reads**) as ONE
 `browser_batch` call whenever the next step doesn't depend on output you
-haven't seen yet — never as a chain of single calls. This is not just latency:
-malformed, run-stalling tool calls have only ever occurred as singletons, while
-batched calls never failed. Batching directly shrinks the failure surface.
+haven't seen yet — never as a chain of single calls. The item shapes are under
+"Tool-call shapes" in the browser rules.
 
 **After a failed tool call — two cases.** If the call failed to parse or was
 rejected for its format, it never ran: re-issue the intended action in the same
@@ -645,7 +662,11 @@ run folder (`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`)
 When this platform is finished — draft saved, platform skipped, or the run
 stopped early (the user stops it, tooling stays down, context runs out) —
 **append** a section headed with the platform's name (`## eBay`,
-`## Kleinanzeigen` or `## Vinted`): one or two short, candid paragraphs of
+`## Kleinanzeigen` or `## Vinted`). Its first line is
+`Start [HH:MM] — Ende [HH:MM] — fehlgeschlagene Tool-Aufrufe: [n]`: both times
+from the shell (`date +%H:%M`, once when you start this skill and once right
+before you write the section — never estimated), and the number of tool calls
+that failed or were rejected during this platform's run. Then one or two short, candid paragraphs of
 **developer feedback** on this platform's run — what went smoothly, and any
 friction or surprises (selector drift, fields that behaved unexpectedly, manual
 steps the user had to take, rejected photo uploads, anything the action file
@@ -654,12 +675,12 @@ plugin's developer to keep improving the skills, not a buyer-facing artifact —
 be specific and honest. Never overwrite what is already in the file.
 **If the file is missing, create it first, with the version/date/model header
 that makes stale feedback identifiable** — its first line is exactly
-`> Plugin v[PLUGIN_VERSION] — Lauf [YYYY-MM-DD] — Modell [model], Effort [effort]`.
+`> Plugin v[PLUGIN_VERSION] — Lauf [YYYY-MM-DD], Start [HH:MM] — Modell [model]`.
 Take the version from the **Plugin version:** line at the top of this skill — that
 line is authoritative and always present, so `unbekannt` is never correct for the
-version. Fill `[model]` with the model you are running as (e.g. "Opus 5") and
-`[effort]` with your reasoning-effort setting; write `unbekannt` only for a
-model/effort you genuinely cannot determine.
+version. Fill `[model]` with the model you are running as (e.g. "Opus 5");
+write `unbekannt` only when you genuinely cannot tell. The start time comes
+from the shell.
 
 **One file per item.** If this run covered several items, each item's folder gets
 its own `feedback.md` about that item. Never write one file and copy it into
