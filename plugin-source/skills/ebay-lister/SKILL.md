@@ -1,18 +1,17 @@
 ---
 name: ebay-lister
 description: >
-  Creates an eBay.de draft listing by reading an approved action file produced
-  by the listing-drafter skill. Trigger this automatically after the
-  listing-drafter has saved an action file and the user has approved the draft —
-  whenever EBAY_APPLIES is "yes" in the action file. Also trigger when the user
-  asks to proceed with, retry, or fix the eBay part of a listing in progress.
-  Do not trigger if EBAY_APPLIES is "no" (no-shipping items go to Kleinanzeigen
-  and Vinted pickup-only).
+  Creates the eBay.de draft listing from an approved action file (listing.md,
+  written by the listing-drafter skill) whose EBAY_APPLIES is "yes". Trigger
+  this automatically after the listing-drafter has saved the action file and
+  the user has approved the draft, or when the user asks to retry the eBay part
+  of a listing in progress. Never the entry point: a request to sell or list an
+  item starts with the listing-drafter. Do not trigger if EBAY_APPLIES is "no".
 ---
 
 # eBay Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.2.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.3.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the eBay listing form field by
 field, and save a draft. You make no content decisions — the action file contains
@@ -26,9 +25,6 @@ yourself. (If that path does not resolve, locate it once with
 `find / -name validate_action_file.py -path '*plugin*' 2>/dev/null | head -1`.)
 On exit 1, **stop and hand back to the drafter to fix the file** — do not list
 from a failing action file, and do not "fix" listing content yourself here.
-Do not assume the drafter ran the gate: between 2026-07-24 and 08-17, **none of
-21 action files passed it** (2–18 errors each, 5 had no action file at all) and
-every one of those listings still went live.
 
 ## Browser rules
 
@@ -423,7 +419,8 @@ continuing.
 
 ### 4. Listing type and pricing
 
-- **Listing type:** `LISTING_TYPE`. If Auktion: set `AUCTION_START_PRICE`.
+- **Listing type:** `LISTING_TYPE`. If Auktion: set `AUCTION_START_PRICE`
+  (comma form, as for the price below).
 - **Price:** `EBAY_PRICE` — **convert the dot to a German comma before filling.**
   The action file stores prices in machine format with a `.` (e.g. `39.99`), but
   eBay.de's price field reads a dot as a **thousands** separator: entering `39.99`
@@ -437,11 +434,13 @@ continuing.
   (see the two rules at the top of the technical notes). After filling, read the field's
   `.value` back and confirm it shows the intended amount (not an inflated thousands
   value or a leftover from before); if wrong, clear and re-enter. **If the comma
-  was swallowed** (the read-back shows `999,00` for a typed `9,99` — three
-  2026-08-27 runs), clear the field and type the **dot form** `9.99` followed by
+  was swallowed** (the read-back shows `999,00` for a typed `9,99`), clear the
+  field and type the **dot form** `9.99` followed by
   Tab: eBay reformats it to `9,99` itself. Whichever form you typed, the
   read-back decides. (eBay converts the comma input back to dotted decimal
   internally in its auto-save XHR — that is expected.)
+  eBay can replace this price again after later edits; step 9 reads it once
+  more as the very last thing before saving.
 - **Menge (quantity):** set the field to `EBAY_QUANTITY` (default `1` when the
   field is absent). **Read the value back after setting it and confirm it matches
   the action file** — a 2026-08-15 run published 3 where the user had repeatedly
@@ -524,9 +523,7 @@ file picker dialog you cannot see or close. Instead:
    the next.
 4. After the last photo, verify the thumbnail count equals `PHOTO_COUNT`
    (screenshot) and that no catalog stock image remains. Photo uploads trigger
-   their own auto-save XHR like other fields — allow it to fire before saving,
-   then **read the title back once more**: the first upload's PUT has restored a
-   catalog title over the typed `ITEM_TITLE`.
+   their own auto-save XHR like other fields — allow it to fire before saving.
 5. **Rejection handling.** If `file_upload` returns "only files the user has
    shared with this session can be uploaded," the staging folder is not
    connected to this conversation and **every** photo will fail identically —
@@ -536,7 +533,30 @@ file picker dialog you cannot see or close. Instead:
    rest, and list the skipped ones at the end. Never abort the listing over
    photos.
 
-### 9. Save draft
+### 9. Final check before saving
+
+Re-read every value below **from the form** — not from what you remember
+typing — and compare it with the action file. Fix each mismatch. If a value
+cannot be made to match, leave it, tell the user when you report this
+platform's result, and note it in your `feedback.md` section.
+
+- **Title** — `ITEM_TITLE`. The first photo upload's draft PUT can carry a
+  catalog title back over the typed one.
+- **Quantity** — `EBAY_QUANTITY` (`1` when the field is absent).
+- **Condition** — `EBAY_CONDITION`.
+- **Category** — the path shown under Artikelkategorie. It matches
+  `EBAY_CATEGORY_HINT` when one is set; otherwise it must be the category of
+  the item itself, not of a device it belongs to.
+- **Shipping policy** — its name equals `SHIPPING_EBAY_POLICY` (ignoring a
+  trailing `(N Angebote)` suffix).
+- **Photos** — the thumbnail count equals `PHOTO_COUNT`.
+- **Price — read it last.** eBay can replace the price with its own suggestion
+  after later edits (shipping, item specifics, photos, any correction above).
+  Once everything else is final, read the price field's `.value`. If it is not
+  `EBAY_PRICE`, type it again per the price rule in step 4 and read it back.
+  Edit nothing else after this read.
+
+### 10. Save draft
 
 Click the draft-save button (**"Als Entwurf speichern"**, sometimes just
 **"Speichern"** — it sits *below* the blue "Artikel kostenlos einstellen", which
@@ -557,6 +577,13 @@ than re-clicking. eBay has **no stable per-item draft URL**, so use the drafts
 overview link — `https://www.ebay.de/sh/lst/drafts` — as the eBay draft pointer for
 the summary.
 
+**Then reload the saved draft once.** Open it again from the drafts overview
+(or reload the form if it is still open) and read title, price, quantity,
+condition and shipping policy once more. The save button sends no field data
+(see the technical notes), so only this reload shows what eBay stored. If a
+value differs from the action file, correct it in this same draft — never start
+a new one — give its auto-save 4–5 seconds, and report what cannot be matched.
+
 **Batch browser actions — mandatory.** Run sequential browser steps (clicks,
 waits, screenshots, verification reads, **and JS state reads**) as ONE
 `browser_batch` call whenever the next step doesn't depend on output you
@@ -564,11 +591,14 @@ haven't seen yet — never as a chain of single calls. This is not just latency:
 malformed, run-stalling tool calls have only ever occurred as singletons, while
 batched calls never failed. Batching directly shrinks the failure surface.
 
-**Never stall after a failed tool call.** If a tool call errors or fails to
-parse, immediately re-issue the intended action in the same turn (preferably as
-a `browser_batch`) and continue the workflow. Do not end a turn without either
-a tool call or a finished/blocked platform to report. Recovery is always
-possible: a correctly formatted call works after any failure.
+**After a failed tool call — two cases.** If the call failed to parse or was
+rejected for its format, it never ran: re-issue the intended action in the same
+turn (preferably as a `browser_batch`) and continue the workflow. If the call
+timed out or the tool returned an error, the action may have happened: read the
+page state first (the field's value, the thumbnail count, whether a dialog is
+open, the drafts list) and repeat only what is missing. Above all, never repeat
+the save click until you have confirmed that the first one did not save. Do not
+end a turn without either a tool call or a finished/blocked platform to report.
 
 ### If login or CAPTCHA appears
 
@@ -576,27 +606,24 @@ Pause and tell the user. Wait for them to handle it, then resume.
 
 ## After saving
 
-Report the eBay draft URL. The kleinanzeigen-lister skill handles the KA draft,
-and the vinted-lister skill handles the Vinted draft when VINTED_APPLIES is
-"yes".
+Report the eBay draft URL. The kleinanzeigen-lister skill handles the KA draft
+when KA_APPLIES is "yes", and the vinted-lister skill handles the Vinted draft
+when VINTED_APPLIES is "yes".
 
-Only once drafts for ALL applicable platforms are saved (KA always; Vinted if
-VINTED_APPLIES is "yes") — i.e. if other listers still need to run, just report
-the eBay URL and continue — write the run feedback file, then present the summary.
-
-**Run feedback file — unconditional.** Write a `feedback.md` into the run folder
-(`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`) **whether or not other
-listers still have to run** — if the run ends early (the user stops it, a platform
-is skipped, tooling stays down, context runs out), the lister that was active
-writes it, describing how far the run got. The old wording fired only for "the
-last applicable lister", so a run that ended mid-way wrote nothing at all.: one or two
-short, candid paragraphs of **developer feedback** on this run — what went
-smoothly, and any friction or surprises (selector drift, fields that behaved
-unexpectedly, manual steps the user had to take, rejected photo uploads, anything
-the action file got wrong). This is notes for the plugin's developer to keep
-improving the skills, not a buyer-facing artifact — be specific and honest.
-**Start the file with a version/date/model header so stale feedback is
-identifiable** — make the first line exactly
+**Run feedback — append your section.** The drafter created `feedback.md` in the
+run folder (`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`).
+When this platform is finished — draft saved, platform skipped, or the run
+stopped early (the user stops it, tooling stays down, context runs out) —
+**append** a section headed with the platform's name (`## eBay`,
+`## Kleinanzeigen` or `## Vinted`): one or two short, candid paragraphs of
+**developer feedback** on this platform's run — what went smoothly, and any
+friction or surprises (selector drift, fields that behaved unexpectedly, manual
+steps the user had to take, rejected photo uploads, anything the action file
+got wrong). If you stopped early, say how far you got. This is notes for the
+plugin's developer to keep improving the skills, not a buyer-facing artifact —
+be specific and honest. Never overwrite what is already in the file.
+**If the file is missing, create it first, with the version/date/model header
+that makes stale feedback identifiable** — its first line is exactly
 `> Plugin v[PLUGIN_VERSION] — Lauf [YYYY-MM-DD] — Modell [model], Effort [effort]`.
 Take the version from the **Plugin version:** line at the top of this skill — that
 line is authoritative and always present, so `unbekannt` is never correct for the
@@ -616,7 +643,10 @@ published listing after the draft was saved), **append** a dated
 file, keeping the original notes intact. Never replace what is already there —
 post-publication criticism belongs in this file too.
 
-Then present the summary. **Draft links differ by platform:** eBay and
+**Summary — after the last applicable lister.** If the lister for another
+platform whose `*_APPLIES` is `yes` has not run yet, report this platform's
+result and continue with it. After the last applicable lister, present the
+summary. **Draft links differ by platform:** eBay and
 Kleinanzeigen have no stable per-item draft URL (only a drafts-list link);
 **Vinted is the only one with a direct per-item link** (`/items/{id}/edit`) —
 always include it.
@@ -624,7 +654,7 @@ always include it.
 ```
 Alle Entwürfe gespeichert:
 eBay (Entwürfe-Liste): https://www.ebay.de/sh/lst/drafts
-Kleinanzeigen (Entwürfe-Liste): https://www.kleinanzeigen.de/m-meine-anzeigen.html?tab=PROJECTS
+[If KA_APPLIES=yes: Kleinanzeigen (Entwürfe-Liste): https://www.kleinanzeigen.de/m-meine-anzeigen.html?tab=PROJECTS]
 [If VINTED_APPLIES=yes: Vinted (Direktlink zum Entwurf): [/items/{id}/edit URL]]
 
 [If photos were uploaded: "Alle [n] Fotos sind hochgeladen."]

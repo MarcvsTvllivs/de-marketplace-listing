@@ -63,6 +63,7 @@ python3 -c "import json; json.load(open('$ROOT/evals/evals.json'))" \
 python3 "$SRC/scripts/validate_action_file.py" "$ROOT/evals/fixtures/sample-action-file.md" \
   "$ROOT/evals/fixtures/test-config.md" \
   || { echo "ERROR: golden fixture failed validation"; exit 1; }
+python3 "$ROOT/evals/test_validate_action_file.py" || { echo "ERROR: validator self-check failed"; exit 1; }
 echo "==> Validator gate passed"
 
 # --- 3. deploy (rpm keeps its leftover .git/.gitignore untouched) --------------

@@ -1,17 +1,18 @@
 ---
 name: vinted-lister
 description: >
-  Creates a Vinted.de listing from an approved action file produced by the
-  listing-drafter skill. Trigger this automatically after the listing-drafter
-  has saved an action file and the user has approved the draft — whenever
-  VINTED_APPLIES is "yes" in the action file. Also trigger when the user asks
-  to proceed with, retry, or fix the Vinted part of a listing in progress.
-  Skip entirely if VINTED_APPLIES is "no".
+  Creates the Vinted.de draft listing from an approved action file (listing.md,
+  written by the listing-drafter skill) whose VINTED_APPLIES is "yes". Trigger
+  this automatically after the listing-drafter has saved the action file and
+  the user has approved the draft, or when the user asks to retry the Vinted
+  part of a listing in progress. Never the entry point: a request to sell or
+  list an item starts with the listing-drafter. Do not trigger if
+  VINTED_APPLIES is "no".
 ---
 
 # Vinted Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.2.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.3.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the Vinted listing form, and
 save a draft. You make no content decisions — all approved content is in the
@@ -24,9 +25,6 @@ yourself. (If that path does not resolve, locate it once with
 `find / -name validate_action_file.py -path '*plugin*' 2>/dev/null | head -1`.)
 On exit 1, **stop and hand back to the drafter to fix the file** — do not list
 from a failing action file, and do not "fix" listing content yourself here.
-Do not assume the drafter ran the gate: between 2026-07-24 and 08-17, **none of
-21 action files passed it** (2–18 errors each, 5 had no action file at all) and
-every one of those listings still went live.
 
 ## Browser rules
 
@@ -54,7 +52,7 @@ Reserve screenshots for what a JS read genuinely can't capture: a final visual
 confirmation, an unexpected error banner whose markup you can't predict, or
 ambiguous rendering. Wherever this skill says "screenshot to confirm", a JS read
 that returns the same fact is preferred unless a visual is specifically needed.
-**Exception — the final package-size check (step 8) should still be a
+**Exception — the final package-size check (step 7) should still be a
 screenshot**, because that field silently reverts and a visual is the reliable
 last guard before saving.
 
@@ -280,7 +278,7 @@ the action file's `VINTED_CONDITION` and the item is used in such a category:
 **stop Vinted gracefully**. Do NOT force a value via React fiber dispatch or
 any internal state mutation. Instead: skip the Vinted draft, tell the user this
 category only accepts new items, continue with the other platforms, and note it
-in the feedback.
+in your `feedback.md` section, quoting the dropdown's own wording.
 
 Options top to bottom (full list):
 `Neu, mit Etikett` / `Neu` / `Sehr gut` / `Gut` / `Zufriedenstellend` /
@@ -351,7 +349,7 @@ the listed composition, and verify it took. Only skip if `VINTED_MATERIAL` is
 
 ### 5. Fill remaining fields
 
-(The Title was already set in step 2 — verify it is still populated.)
+(The Title was already set in step 2.)
 
 - **Description:** content between `===VINTED_DESCRIPTION_START===` and
   `===VINTED_DESCRIPTION_END===` verbatim
@@ -375,25 +373,9 @@ the listed composition, and verify it took. Only skip if `VINTED_MATERIAL` is
   detail field can land on it — **silently overwriting the price with the
   suggested value**. After every click in the price/details area, verify which
   element was actually hit; and re-verify the price as part of the final
-  pre-save check (step 8).
+  pre-save check (step 7).
 
-### 6. Shipping method
-
-Set the shipping **method** according to `VINTED_SHIPPING`:
-
-- **Vinted-Versand:** Select Vinted's integrated shipping option.
-- **Selbst verschicken:** Select the self-shipping option.
-- **Abholung:** Select local pickup only.
-
-**Do NOT set the package size here.** Vinted pre-selects a package size based on
-category ("Empfohlen" badge) — **the recommended default varies by category and
-is NOT always "Klein"**, so never assume
-it; always read what is selected and set it explicitly. Critically, **it snaps
-back to that recommendation whenever you edit any other field afterward**. Setting it now and then touching another field silently
-reverts it. The package size is therefore set and verified as the **very last
-action before saving** — see step 8.
-
-### 7. Upload photos
+### 6. Upload photos
 
 Skip this step if `PHOTO_FILES` is `NONE` — the user then adds photos
 manually after reviewing the draft.
@@ -428,19 +410,46 @@ a native file picker dialog you cannot see or close. Instead:
    rest, and list the skipped ones at the end. Never abort the listing over
    photos.
 
-### 8. Save draft
+### 7. Final check before saving
 
-Before saving, if you are resuming an interrupted run, re-verify the Title and the
-other required fields per the "Resuming an interrupted session" note above — a
-draft can save with an empty title and no error.
+Re-read every value below **from the form** — not from what you remember
+typing — and compare it with the action file. Fix each mismatch. If a value
+cannot be made to match, leave it, tell the user when you report this
+platform's result, and note it in your `feedback.md` section.
 
-**Set the package size now — this must be the LAST field you touch before
-saving.** Because Vinted reverts the package size to its recommended default when
+- **Title** — `VINTED_TITLE` if present, otherwise `ITEM_TITLE`. A draft can
+  save with an empty title and no error.
+- **Price** — `VINTED_PRICE`. A stray click on the price recommendation
+  (step 5) can have silently replaced it.
+- **Condition** — `VINTED_CONDITION`.
+- **Category** — the leaf of `VINTED_CATEGORY`, or the closest leaf you
+  substituted in step 3.
+- **Brand** — `VINTED_BRAND`, or the entry you chose under
+  `VINTED_BRAND_FALLBACK`.
+- **Colour and material** — `VINTED_COLOR` and `VINTED_MATERIAL`. Vinted fills
+  both by itself from the photos after the upload: remove a colour or material
+  the action file does not name. (The one exception is a colour you had to
+  choose because the form requires one — the `VINTED_COLOR: NONE` rule in
+  step 4.)
+- **Photos** — the thumbnail count equals `PHOTO_COUNT`.
+
+**Then set the package size — this must be the LAST field you touch before
+saving.** Vinted pre-selects a package size based on category ("Empfohlen"
+badge) — **the recommended default varies by category and is NOT always
+"Klein"**, so never assume it; always read what is selected and set it explicitly.
+Because Vinted reverts the package size to its recommended default when
 any other field changes, set and verify it only after every other field is final:
+- **Read which options this form offers.** Depending on the category it is one
+  of two sets: Klein / Mittel / Groß / Groß und schwer, or the weight tiers
+  5 kg / 10 kg / 20 kg / 30 kg.
 - Set it to match `VINTED_PACKAGE_SIZE` from the action file:
   - **Klein** — large-envelope size (accessories, small electronics, controllers)
   - **Mittel** — shoe-box size (speakers, boxed electronics, small appliances)
   - **Groß** — moving-box size (large items)
+- **If `VINTED_PACKAGE_SIZE` is not among the offered options,** pick the
+  smallest offered option that fits the packed item as the listing describes
+  it, say so in the summary to the user and in your `feedback.md` section, and
+  ask only when you cannot tell.
 - **Note:** Vinted's package-size recommendation can **change after photo
   upload** — one more reason
   this must be set last, after photos are uploaded.
@@ -448,11 +457,12 @@ any other field changes, set and verify it only after every other field is final
   the specific size row). **Do not pick the radio with a JS substring match on the
   size's description text** — the size rows share a wrapping block and a loose
   match hits the first radio in it, selecting the wrong size.
-- Then **verify on a final screenshot that the selected size still equals
-  `VINTED_PACKAGE_SIZE`** immediately before clicking save — do not edit anything
+- Then **verify on a final screenshot that the selected size is still the one
+  you set** immediately before clicking save — do not edit anything
   else after this check. On the same final check, **confirm the price field
-  still equals `VINTED_PRICE`** — a stray click on the price recommendation
-  (step 5) can have silently replaced it.
+  still equals `VINTED_PRICE`**.
+
+### 8. Save draft
 
 Scroll past any "Extras" upsell section and click **"Entwurf speichern"**.
 
@@ -493,9 +503,9 @@ post-save diagnostics below to check.
 
 **After ANY recovery edit, re-verify the package size before re-clicking
 save.** Changing any field can revert the package size to Vinted's recommended
-default (step 8) — a corrected title or shortened description silently undoes
-it. Re-check that the selected size equals `VINTED_PACKAGE_SIZE`, re-set it if
-needed, and only then save again.
+default (step 7) — a corrected title or shortened description silently undoes
+it. Re-check that the selected size is still the one you set in step 7, re-set
+it if needed, and only then save again.
 
 **Batch browser actions — mandatory.** Run sequential browser steps (clicks,
 waits, screenshots, verification reads, **and JS state reads**) as ONE
@@ -504,11 +514,14 @@ haven't seen yet — never as a chain of single calls. This is not just latency:
 malformed, run-stalling tool calls have only ever occurred as singletons, while
 batched calls never failed. Batching directly shrinks the failure surface.
 
-**Never stall after a failed tool call.** If a tool call errors or fails to
-parse, immediately re-issue the intended action in the same turn (preferably as
-a `browser_batch`) and continue the workflow. Do not end a turn without either
-a tool call or a finished/blocked platform to report. Recovery is always
-possible: a correctly formatted call works after any failure.
+**After a failed tool call — two cases.** If the call failed to parse or was
+rejected for its format, it never ran: re-issue the intended action in the same
+turn (preferably as a `browser_batch`) and continue the workflow. If the call
+timed out or the tool returned an error, the action may have happened: read the
+page state first (the field's value, the thumbnail count, whether a dialog is
+open, the drafts list) and repeat only what is missing. Above all, never repeat
+the save click until you have confirmed that the first one did not save. Do not
+end a turn without either a tool call or a finished/blocked platform to report.
 
 ### If login or CAPTCHA appears
 
@@ -522,22 +535,20 @@ and not live. **This is the only platform with a stable per-item draft link**
 appear in the final summary — capture it at save time from the "Entwürfe" tab,
 not only when the user asks for it.
 
-Once all platform drafts are saved, write the run feedback file, then present
-the summary.
-
-**Run feedback file — unconditional.** Write a `feedback.md` into the run folder
-(`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`) **whether or not other
-listers still have to run** — if the run ends early (the user stops it, a platform
-is skipped, tooling stays down, context runs out), the lister that was active
-writes it, describing how far the run got. The old wording fired only for "the
-last applicable lister", so a run that ended mid-way wrote nothing at all.: one or two
-short, candid paragraphs of **developer feedback** on this run — what went
-smoothly, and any friction or surprises (selector drift, fields that behaved
-unexpectedly, manual steps the user had to take, rejected photo uploads, anything
-the action file got wrong). This is notes for the plugin's developer to keep
-improving the skills, not a buyer-facing artifact — be specific and honest.
-**Start the file with a version/date/model header so stale feedback is
-identifiable** — make the first line exactly
+**Run feedback — append your section.** The drafter created `feedback.md` in the
+run folder (`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`).
+When this platform is finished — draft saved, platform skipped, or the run
+stopped early (the user stops it, tooling stays down, context runs out) —
+**append** a section headed with the platform's name (`## eBay`,
+`## Kleinanzeigen` or `## Vinted`): one or two short, candid paragraphs of
+**developer feedback** on this platform's run — what went smoothly, and any
+friction or surprises (selector drift, fields that behaved unexpectedly, manual
+steps the user had to take, rejected photo uploads, anything the action file
+got wrong). If you stopped early, say how far you got. This is notes for the
+plugin's developer to keep improving the skills, not a buyer-facing artifact —
+be specific and honest. Never overwrite what is already in the file.
+**If the file is missing, create it first, with the version/date/model header
+that makes stale feedback identifiable** — its first line is exactly
 `> Plugin v[PLUGIN_VERSION] — Lauf [YYYY-MM-DD] — Modell [model], Effort [effort]`.
 Take the version from the **Plugin version:** line at the top of this skill — that
 line is authoritative and always present, so `unbekannt` is never correct for the
@@ -557,7 +568,10 @@ published listing after the draft was saved), **append** a dated
 file, keeping the original notes intact. Never replace what is already there —
 post-publication criticism belongs in this file too.
 
-Then present the summary. **Draft links differ by platform:** eBay and
+**Summary — after the last applicable lister.** If the lister for another
+platform whose `*_APPLIES` is `yes` has not run yet, report this platform's
+result and continue with it. After the last applicable lister, present the
+summary. **Draft links differ by platform:** eBay and
 Kleinanzeigen have no stable per-item draft URL (only a drafts-list link);
 **Vinted is the only one with a direct per-item link** (`/items/{id}/edit`) —
 always include it.
@@ -565,7 +579,7 @@ always include it.
 ```
 Alle Entwürfe gespeichert:
 [If EBAY_APPLIES=yes: eBay (Entwürfe-Liste): https://www.ebay.de/sh/lst/drafts]
-Kleinanzeigen (Entwürfe-Liste): https://www.kleinanzeigen.de/m-meine-anzeigen.html?tab=PROJECTS
+[If KA_APPLIES=yes: Kleinanzeigen (Entwürfe-Liste): https://www.kleinanzeigen.de/m-meine-anzeigen.html?tab=PROJECTS]
 Vinted (Direktlink zum Entwurf): [/items/{id}/edit URL]
 
 [If photos were uploaded: "Alle [n] Fotos sind hochgeladen."]

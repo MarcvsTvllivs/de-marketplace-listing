@@ -1,17 +1,18 @@
 ---
 name: kleinanzeigen-lister
 description: >
-  Creates a Kleinanzeigen.de draft listing by reading an approved action file
-  produced by the listing-drafter skill. Trigger this automatically after the
-  listing-drafter has saved an action file and the user has approved the draft —
-  this skill always applies (Kleinanzeigen is always listed, even for no-shipping
-  items). Also trigger when the user asks to proceed with, retry, or fix the
-  Kleinanzeigen part of a listing in progress.
+  Creates the Kleinanzeigen.de draft listing from an approved action file
+  (listing.md, written by the listing-drafter skill) whose KA_APPLIES is "yes".
+  Trigger this automatically after the listing-drafter has saved the action
+  file and the user has approved the draft, or when the user asks to retry the
+  Kleinanzeigen part of a listing in progress. Never the entry point: a request
+  to sell or list an item starts with the listing-drafter. Do not trigger if
+  KA_APPLIES is "no".
 ---
 
 # Kleinanzeigen Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.2.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.3.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the Kleinanzeigen listing form,
 and save a draft. You make no content decisions — the action file contains all
@@ -24,9 +25,6 @@ yourself. (If that path does not resolve, locate it once with
 `find / -name validate_action_file.py -path '*plugin*' 2>/dev/null | head -1`.)
 On exit 1, **stop and hand back to the drafter to fix the file** — do not list
 from a failing action file, and do not "fix" listing content yourself here.
-Do not assume the drafter ran the gate: between 2026-07-24 and 08-17, **none of
-21 action files passed it** (2–18 errors each, 5 had no action file at all) and
-every one of those listings still went live.
 
 ## Browser rules
 
@@ -180,21 +178,25 @@ to open the picker.
 Reference methods per size (KA's size picker only offers Klein / Mittel / Groß):
 | KA size | Methods to keep checked |
 |---|---|
-| Klein | Per SHIPPING_KA_METHODS — envelope items: Hermes Päckchen + DHL Paket 2 kg; small box: DHL Paket 2 kg + Hermes S-Paket |
 | Mittel | DHL Paket 5 kg, Hermes M-Paket |
 | Groß | Per SHIPPING_KA_METHODS in action file |
 
 **Primary flow — direct recommendation checkboxes:**
 
-1. **Check the inline pre-selection first** (screenshot). If it already matches
-   `SHIPPING_KA_METHODS` exactly, leave it and skip the modal.
+1. **Check the inline pre-selection first** (screenshot). If it already lists
+   every method named in `SHIPPING_KA_METHODS` and nothing smaller than them
+   (Hermes Päckchen only if the action file names it), leave it and skip the
+   modal.
 2. Click the chevron (›) on the Versandmethoden row to open the **"Empfehlung
    für dein Produkt"** modal. It lists the recommended methods as direct,
    pre-checked checkboxes. (A **"Versandmethoden auswählen"** button, when one
    is shown, may not open the modal on the first click — the chevron at the
    row's right edge is the reliable opener.)
-3. Uncheck any method not in `SHIPPING_KA_METHODS` so exactly the wanted methods
-   remain checked. (Reference the table above by visible label.)
+3. Tick every method named in `SHIPPING_KA_METHODS`. Untick a preselected
+   method only if it is smaller than every method the action file names — in
+   practice Hermes Päckchen when the file does not name it. Never untick a
+   larger method that is preselected: the named methods are a floor, not a
+   fixed set.
 4. Click **"Bestätigen"** to close the modal.
 5. Screenshot to confirm the row now reflects exactly the selected methods.
 
@@ -206,7 +208,7 @@ include the methods you need, e.g. wrong size category):
    **Individueller Versand** for custom).
 3. Click the **dialog-scoped "Weiter"** (there are multiple "Weiter" in the DOM
    — use the one inside the modal).
-4. Toggle method checkboxes to match `SHIPPING_KA_METHODS` (table above).
+4. Tick every method named in `SHIPPING_KA_METHODS`.
    **After a size switch nothing is pre-checked** — tick every wanted method
    yourself; "Fertig" stays greyed out until at least one is checked.
 5. Click **"Fertig"** or **"Bestätigen"** to close. Screenshot to confirm.
@@ -290,7 +292,27 @@ native file picker dialog you cannot see or close. Instead:
    rest, and list the skipped ones at the end. Never abort the listing over
    photos.
 
-### 7. Save draft — exactly once
+### 7. Final check before saving
+
+Re-read every value below **from the form** — not from what you remember
+typing — and compare it with the action file. Fix each mismatch. If a value
+cannot be made to match, leave it, tell the user when you report this
+platform's result, and note it in your `feedback.md` section.
+
+- **Title** — `KA_TITLE` if present, otherwise `ITEM_TITLE`.
+- **Price** — `KA_PRICE`.
+- **Condition** — `CONDITION_DROPDOWN_KA` (skip if this category has no Zustand
+  field).
+- **Category** — still the path you selected in step 2; the action file names
+  no Kleinanzeigen category.
+- **Shipping** — the Versandmethoden row lists every method named in
+  `SHIPPING_KA_METHODS`, and Hermes Päckchen only if it is named (step 4); or
+  "Nur Abholung" when `SHIPPING_OFFERED` is "no".
+- **Direkt kaufen** — on or off as `KA_DIREKT_KAUFEN` says (step 4b; not
+  offered when there is no shipping).
+- **Photos** — the thumbnail count equals `PHOTO_COUNT`.
+
+### 8. Save draft — exactly once
 
 **Save by JS `.click()`, not a coordinate click.** Coordinate clicks on the save
 button have **missed** in practice — and a retried click then created a
@@ -321,11 +343,14 @@ haven't seen yet — never as a chain of single calls. This is not just latency:
 malformed, run-stalling tool calls have only ever occurred as singletons, while
 batched calls never failed. Batching directly shrinks the failure surface.
 
-**Never stall after a failed tool call.** If a tool call errors or fails to
-parse, immediately re-issue the intended action in the same turn (preferably as
-a `browser_batch`) and continue the workflow. Do not end a turn without either
-a tool call or a finished/blocked platform to report. Recovery is always
-possible: a correctly formatted call works after any failure.
+**After a failed tool call — two cases.** If the call failed to parse or was
+rejected for its format, it never ran: re-issue the intended action in the same
+turn (preferably as a `browser_batch`) and continue the workflow. If the call
+timed out or the tool returned an error, the action may have happened: read the
+page state first (the field's value, the thumbnail count, whether a dialog is
+open, the drafts list) and repeat only what is missing. Above all, never repeat
+the save click until you have confirmed that the first one did not save. Do not
+end a turn without either a tool call or a finished/blocked platform to report.
 
 Kleinanzeigen has **no stable per-item draft URL** — after saving, the dialog
 offers **"Zu meinen Entwürfen"**. Use the drafts-list link
@@ -362,24 +387,20 @@ Report the Kleinanzeigen draft URL. The ebay-lister skill handles the eBay
 draft (if EBAY_APPLIES is "yes") and the vinted-lister skill handles the
 Vinted draft (if VINTED_APPLIES is "yes").
 
-Only once drafts for ALL applicable platforms are saved (KA always; eBay if
-EBAY_APPLIES is "yes"; Vinted if VINTED_APPLIES is "yes") — i.e. if other
-listers still need to run, just report the KA URL and continue — write the run
-feedback file, then present the summary.
-
-**Run feedback file — unconditional.** Write a `feedback.md` into the run folder
-(`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`) **whether or not other
-listers still have to run** — if the run ends early (the user stops it, a platform
-is skipped, tooling stays down, context runs out), the lister that was active
-writes it, describing how far the run got. The old wording fired only for "the
-last applicable lister", so a run that ended mid-way wrote nothing at all.: one or two
-short, candid paragraphs of **developer feedback** on this run — what went
-smoothly, and any friction or surprises (selector drift, fields that behaved
-unexpectedly, manual steps the user had to take, rejected photo uploads, anything
-the action file got wrong). This is notes for the plugin's developer to keep
-improving the skills, not a buyer-facing artifact — be specific and honest.
-**Start the file with a version/date/model header so stale feedback is
-identifiable** — make the first line exactly
+**Run feedback — append your section.** The drafter created `feedback.md` in the
+run folder (`Listings/[YYYY-MM-DD]-[slug]/` — the same folder as `listing.md`).
+When this platform is finished — draft saved, platform skipped, or the run
+stopped early (the user stops it, tooling stays down, context runs out) —
+**append** a section headed with the platform's name (`## eBay`,
+`## Kleinanzeigen` or `## Vinted`): one or two short, candid paragraphs of
+**developer feedback** on this platform's run — what went smoothly, and any
+friction or surprises (selector drift, fields that behaved unexpectedly, manual
+steps the user had to take, rejected photo uploads, anything the action file
+got wrong). If you stopped early, say how far you got. This is notes for the
+plugin's developer to keep improving the skills, not a buyer-facing artifact —
+be specific and honest. Never overwrite what is already in the file.
+**If the file is missing, create it first, with the version/date/model header
+that makes stale feedback identifiable** — its first line is exactly
 `> Plugin v[PLUGIN_VERSION] — Lauf [YYYY-MM-DD] — Modell [model], Effort [effort]`.
 Take the version from the **Plugin version:** line at the top of this skill — that
 line is authoritative and always present, so `unbekannt` is never correct for the
@@ -399,14 +420,17 @@ published listing after the draft was saved), **append** a dated
 file, keeping the original notes intact. Never replace what is already there —
 post-publication criticism belongs in this file too.
 
-Then present the summary. **Draft links differ by platform:** eBay and
+**Summary — after the last applicable lister.** If the lister for another
+platform whose `*_APPLIES` is `yes` has not run yet, report this platform's
+result and continue with it. After the last applicable lister, present the
+summary. **Draft links differ by platform:** eBay and
 Kleinanzeigen have no stable per-item draft URL (only a drafts-list link);
 **Vinted is the only one with a direct per-item link** (`/items/{id}/edit`) —
 always include it.
 
 ```
 Alle Entwürfe gespeichert:
-Kleinanzeigen (Entwürfe-Liste): https://www.kleinanzeigen.de/m-meine-anzeigen.html?tab=PROJECTS
+[If KA_APPLIES=yes: Kleinanzeigen (Entwürfe-Liste): https://www.kleinanzeigen.de/m-meine-anzeigen.html?tab=PROJECTS]
 [If EBAY_APPLIES=yes: eBay (Entwürfe-Liste): https://www.ebay.de/sh/lst/drafts]
 [If VINTED_APPLIES=yes: Vinted (Direktlink zum Entwurf): [/items/{id}/edit URL]]
 

@@ -23,11 +23,14 @@ The order is always:
 1. listing-drafter → draft approved → per-item run folder created
    (`Listings/[date]-[item]/`) with the action file (`listing.md`) and staged
    photos inside it
-2. kleinanzeigen-lister → KA draft saved
-3. ebay-lister → eBay draft saved (only if shipping offered)
-4. vinted-lister → Vinted draft saved ("Entwurf speichern")
-5. The last applicable lister writes `feedback.md` into the run folder
-   (`Listings/[date]-[item]/`) — candid developer notes on the run
+2. kleinanzeigen-lister → KA draft saved (only if `KA_APPLIES` is `yes` in the
+   action file)
+3. ebay-lister → eBay draft saved (only if `EBAY_APPLIES` is `yes`)
+4. vinted-lister → Vinted draft saved ("Entwurf speichern"; only if
+   `VINTED_APPLIES` is `yes`)
+5. `feedback.md` in the run folder (`Listings/[date]-[item]/`) holds candid
+   developer notes on the run — the drafter creates it, and each lister appends
+   its own section
 6. The drafts are presented for the user to review and publish themselves — the
    plugin never publishes and never offers to (photos are already uploaded when
    file paths were available)

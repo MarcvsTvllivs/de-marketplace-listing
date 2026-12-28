@@ -15,13 +15,16 @@ description: >
 
 # Listing Drafter — eBay.de, Kleinanzeigen.de & Vinted.de
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.2.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.3.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: gather item information, ask which platforms to list on, write the
 complete listing descriptions for those platforms only, get user approval, save
 an action file, then hand off to the platform skills.
 
-**This is a drafting skill. You do not touch any browser.**
+**This is a drafting skill: no selling form is opened and nothing is changed on
+any platform before approval.** Read-only lookups for product data and sold
+prices are allowed — a web search or fetch, or a read-only look at eBay.de's
+sold listings in the browser.
 
 **The action file you save is the single authoritative handoff artifact.** The
 ebay-lister, kleinanzeigen-lister, and vinted-lister skills read nothing else —
@@ -61,8 +64,10 @@ read. **If the config file does not exist**, tell the user to run
 the values this run needs (platforms, location, pickup area, and eBay policies
 when eBay is selected; the other fields default to `languages: bilingual`,
 `disclaimers: no`, `pricing_style: psychological`, `ka_direkt_kaufen: no`,
-`ebay_returns: No Return Accepted`) and offer to save them as the config
-afterward. Without configured `ebay_shipping_policies`, eBay cannot be listed —
+`ebay_returns: No Return Accepted`) and save them as that config file (format
+per the template) once the draft is approved, before Step D's first step — the
+validator treats a missing config as an error.
+Without configured `ebay_shipping_policies`, eBay cannot be listed —
 policy selection is by verbatim name.
 
 ## Planning approach
@@ -127,30 +132,22 @@ hold sellers legally accountable for description accuracy.
 8. **No unverified availability or scarcity claims.** "Wird nicht mehr
    produziert", "nur noch schwer zu bekommen", "selten", "vergriffen" are
    factual claims about the market, and they directly justify the price. Verify
-   them against a current source or leave them out. On 2026-08-08 a run wrote
-   that a Polaroid edition was discontinued, taken unchecked from product
-   research; the user corrected that it is still sold — *"Verfügbarkeitsaussagen
-   gehören verifiziert oder weggelassen — sie beeinflussen direkt den Preis."*
+   them against a current source or leave them out.
 9. **Before calling something missing, check it was ever included.** "Ohne
-   Netzteil" reads as a defect only if the item ships with one. The Brother
-   ADS-1800W is sold without a PSU from the factory and runs over USB-C; the
-   2026-07-24 draft listed that as a deficiency and undersold the item until the
-   user corrected it. Look up the retail scope of delivery, then decide whether
+   Netzteil" reads as a defect only if the item ships with one — a scanner that
+   is sold without a PSU from the factory and runs over USB-C is not missing
+   one. Look up the retail scope of delivery, then decide whether
    the absence is a flaw, a neutral fact, or not worth mentioning.
-10. **For known form factors, the photo outranks the datasheet.** Three picoPSU
-    specs were wrong on 2026-08-14 because manufacturer pages were trusted over
-    the visible hardware — a 20-pin latch read as "24-polig (20+4)", a P4/ATX12V
-    connector read as a 3.5-inch port, a DC jack claimed on a board that has it
-    only on the cable. Where a connector, port or plug type is visible in the
+10. **For known form factors, the photo outranks the datasheet.** Manufacturer
+    pages can be wrong for the unit in hand — e.g. a 20-pin latch described as
+    "24-polig (20+4)". Where a connector, port or plug type is visible in the
     photos, describe what is actually there.
 11. **Do not abandon a correct finding just because it is questioned.** If the
     user doubts something you established from evidence, do not silently delete
     it and do not dig in either: name the individual features that support it,
-    say which one photo would settle the question, and ask for it. On 2026-08-06
-    the user asked to strike "Gen 2" from a Sonos listing; the run listed four
-    distinguishing features, cited the variant model number PL5G2EU1, and
-    requested a photo of the rear — which showed a single Ethernet port (Gen 1
-    has two). The user reversed. That photo belongs in the listing anyway. This
+    say which one photo would settle the question, and ask for it — e.g. when a
+    speaker's generation is doubted, a photo of the rear ports settles it. That
+    photo belongs in the listing anyway. This
     is the complement to rule 1: rule 1 governs claims you cannot establish,
     this one governs claims you can.
 
@@ -179,6 +176,13 @@ have tighter limits and each get their own derived title when needed:
 Keep the most identifying words — brand, model, key specs — when truncating.
 Never truncate mid-word. Always show any truncated title to the user for
 confirmation.
+
+**Never in a title:** an expiry date (no "abgelaufen 12/2020" — the expiry is
+disclosed in the description), internal folder letters (A, B, C that only tell
+the seller's photo folders apart), and — in eBay's phone category (Handys &
+Smartphones) — accessories or packaging in `ITEM_TITLE`. If the seller wants
+those named on the other platforms, set `KA_TITLE` and `VINTED_TITLE`
+separately.
 
 **All-caps normalization for Vinted:** Vinted rejects titles with "too many
 capital letters" ("Überschrift enthält zu viele Großbuchstaben"). The filter
@@ -284,7 +288,7 @@ every platform.
 | Lightly used, minimal wear | Gebraucht | Sehr Gut | Sehr gut |
 | Used, visible wear | Gebraucht | Gut | Gut |
 | Significant wear, still functional | Gebraucht | In Ordnung | Zufriedenstellend |
-| Not fully functional / defective | Defekt | Defekt | Nicht voll funktionsfähig |
+| Not fully functional / defective | Als Ersatzteil / defekt | Defekt | Nicht voll funktionsfähig |
 
 **The OVP nuance for Vinted matters.** Vinted's on-screen definition of
 **"Neu, mit Etikett"** explicitly covers *"originalverpackt"* (still in original
@@ -332,8 +336,7 @@ only if the user confirmed that state.
     €249.99, €39.50 → €39.99.
   - Price already ends in **9** → just append the cents: €299 → **€299.99**,
     €199 → €199.99, €49 → €49.99.
-  - **€299 → €298.99 is always wrong.** A 2026-08-06 run did exactly that and
-    the seller rejected the price on sight: prices are trimmed by a cent, except
+  - **€299 → €298.99 is always wrong.** Prices are trimmed by a cent, except
     when they already end in 9 — then the cents are appended, so 299 means
     299.99. Note the opposite over-correction is also wrong — user-stated
     prices **are** adjusted by a cent; only the direction depends on the last
@@ -460,7 +463,7 @@ the same variant).
 3. Condition sentence — `CONDITION_TEXT_DE` **verbatim**. The "shorter and
    more casual" rule applies to the body only; the condition sentence is the
    one thing that must read identically on every platform (the validator
-   checks it, and two 2026-08-30 runs tripped it by paraphrasing here). Budget
+   checks it). Budget
    for it: if title + body + the verbatim condition + the full disclaimers
    cannot fit 2000 characters, start from the short disclaimer variant instead
    of showing the user a long draft that has to be redone.
@@ -477,24 +480,19 @@ the same variant).
 Do not add a shipping or pickup line — Vinted communicates shipping to buyers
 through its own system.
 
-**When to set VINTED_APPLIES=no:** Very large items that cannot be shipped
-practically (large furniture, major appliances), items Vinted has no category
-for, items very unlikely to have an audience there, or **used items in Vinted
-categories that only allow "Neu" condition** (new-only categories — known:
-**Powerbanks**; identifiable when the Zustand dropdown offers only one entry).
-A used powerbank cannot be listed on Vinted at all — the category restricts
-condition to new-only, and forcing a value through React internals is forbidden.
-When you encounter a known new-only category and the item is used, set
-`VINTED_APPLIES: no` and note it in the draft. For most items — electronics,
+**When to set VINTED_APPLIES=no:** No shipping offered (Vinted has no pickup
+option), very large items that cannot be shipped practically (large furniture,
+major appliances), or items Vinted has no category for. Never exclude Vinted
+because a category is remembered as "new only": write the item's true
+`VINTED_CONDITION` — the vinted-lister checks the live condition list for the
+chosen category and skips Vinted, with the reason, if that condition is not
+offered. For most items — electronics,
 clothing, accessories, books, games, cameras, home goods, peripherals — set
 VINTED_APPLIES=yes. If the user did not select Vinted in Step A0, set
 VINTED_APPLIES=no regardless.
 
-**Vinted shipping mapping from KA size:**
-- Klein, Mittel → VINTED_SHIPPING: Vinted-Versand (platform's integrated pre-paid
-  label system)
-- Groß → VINTED_SHIPPING: Selbst verschicken (user ships independently)
-- No shipping offered → VINTED_SHIPPING: Abholung
+**Vinted has no shipping-method field.** The form's only shipping control is
+the package size (`VINTED_PACKAGE_SIZE`); there is nothing else to set.
 
 ## Quantity
 
@@ -504,13 +502,11 @@ the three platforms with a quantity field.
 
 - **Never invent quantity language in the description text.** Kleinanzeigen and
   Vinted have no quantity concept, so sentences like "ich habe 2 Sets verfügbar"
-  must not appear there (seller rule, 2026-08-15: never mention multiple units
+  must not appear there (seller rule: never mention multiple units
   on a platform that has no field for them). On KA/Vinted, describe exactly one
   unit.
-- **Carry the number the user actually stated.** In the 2026-08-15 run the user
-  said two sets, repeatedly, it was never written into a field, and eBay went
-  live with **three**. A count that lives only in the conversation gets lost at
-  the handoff; put it in the field.
+- **Carry the number the user actually stated.** A count that lives only in the
+  conversation gets lost at the handoff; put it in the field.
 - Selling several units on KA/Vinted means several separate listings, one per
   unit — mention that to the user rather than implying multiples in one ad.
 
@@ -526,16 +522,14 @@ Ask whether shipping is offered. If yes:
   Pick the smallest method the item genuinely fits, then leave every larger
   method that KA offers switched on. The buyer chooses and pays for the method
   they want — restricting the choice upward only costs sales and costs the
-  seller nothing (seller rule, 2026-08-17: if a buyer wants a bigger method,
-  they pay for it). Earlier versions of this skill
-  prescribed exactly two methods per size and deactivated the rest; that is
-  what produced the Shelly and battery corrections.
+  seller nothing (seller rule: if a buyer wants a bigger method,
+  they pay for it).
 
   - **Klein** — Hermes Päckchen **only if the item is genuinely letter-sized**:
     the hard limit is **longest + shortest side ≤ 37 cm**, flat, no box.
     Päckchen is simply too small for anything else, so this is a physical test,
     not a judgement call — measure or estimate the actual parcel. A 5 m coiled
-    mains cable failed this test in the 2026-08-14 run while still matching the
+    mains cable fails this test although it matches the
     word "cable"; word categories like *cables, RAM, SIM cards, HDDs, small
     peripherals* are a hint, never the test. If it fits: Hermes Päckchen **plus**
     DHL Paket 2 kg **plus** Hermes S-Paket. If it does not: leave Päckchen off
@@ -567,8 +561,7 @@ eagerly. A letter tier requires the item to be genuinely small **and flat**
 — it ships in an envelope as-is. **"Flat" is a measurement, not a material:**
 a Maxibrief takes up to **35 × 25 × 5 cm and 1 kg**, so a thin cardboard pack
 is letter-tier even though it is rigid and boxed — instant-film packs
-(~11 × 8.5 × 2 cm), magazines, blister-packed batteries. The 2026-08-23 runs
-drafted instax packs as `standard` and every one was corrected by hand: a box
+(~11 × 8.5 × 2 cm), magazines, blister-packed batteries. A box
 barely two centimetres deep is letter format. Anything deeper
 than ~5 cm, bulky, or that would tear or bulge an envelope is `standard`,
 however light it is. **If you are not confident it fits those dimensions, it is
@@ -578,11 +571,9 @@ however light it is. **If you are not confident it fits those dimensions, it is
 It is the same physical test as Hermes Päckchen above: longest + shortest side
 **≤ 37 cm**, flat, ships as-is in an envelope. An item that passes that test
 takes the letter tier even though `standard` is the general default — flat
-blistered batteries were drafted as `standard` in the 2026-08-15 run and the
-user corrected all three by hand. An item that fails it takes `standard` even
-when it is tiny and light: sealed-OVP adapters and a rigid metal I/O shield were
-drafted as `letter_large` in the 2026-08-17 run, annotated "Brief-Tier", and were
-wrong. Apply the same test to both platforms in the same run — if KA gets
+blistered batteries, for example. An item that fails it takes `standard` even
+when it is tiny and light — a sealed-OVP adapter or a rigid metal I/O shield,
+for example. Apply the same test to both platforms in the same run — if KA gets
 Päckchen, eBay gets the letter tier, and vice versa.
 
 | Estimated shipped item | Config tier (`SHIPPING_EBAY_POLICY` = that tier's policy name) |
@@ -604,9 +595,9 @@ of the right size (shipping EU as well is harmless) and note that to the user.
 Show the chosen eBay policy **and a one-line size/weight reasoning** to the user
 in the draft, and let them override if needed.
 
-No shipping → Kleinanzeigen + Vinted with `VINTED_SHIPPING: Abholung`
-(subject to the user's Step A0 selection and the VINTED_APPLIES criteria), no
-eBay. Set `EBAY_APPLIES: no` in the action file.
+No shipping → Kleinanzeigen only (subject to the user's Step A0 selection):
+no eBay, and Vinted has no pickup option. Set `EBAY_APPLIES: no` and
+`VINTED_APPLIES: no` in the action file.
 
 ## Platform-specific metadata (for action file)
 
@@ -630,8 +621,8 @@ eBay. Set `EBAY_APPLIES: no` in the action file.
   and record the path in `EBAY_CATEGORY_HINT` so the lister steers there.
 
   **The tell is the item name containing the device name.** A "Yashica Mat 124G
-  Bereitschaftstasche" is a *bag*; on 2026-07-24 both eBay and Vinted proposed the
-  camera category and offered the camera body as the catalog product. Whenever the
+  Bereitschaftstasche" is a *bag*, yet eBay and Vinted can propose the
+  camera category and offer the camera body as the catalog product. Whenever the
   title contains a device model but the item is not that device, expect every
   platform's suggestion to be wrong and set the hint up front. The same applies to
   the Vinted leaf — see the camera-accessory leaf below.
@@ -675,7 +666,7 @@ eBay. Set `EBAY_APPLIES: no` in the action file.
     (Ladegeräte / Kabel / Adapter / Batterien & Netzteile / Powerbanks / Sonstiges Zubehör)
   - Mice: `Elektronik > Computer & Zubehör > Mäuse`
   - Tablets and e-readers: `Elektronik > Tablets, E-Reader & Zubehör > Tablets`
-    (there is no `Computer & Zubehör > Tablets`; drafted once, 2026-08-29). This
+    (there is no `Computer & Zubehör > Tablets`). This
     leaf has an extra required **Speicher** field with no action-file
     counterpart — the lister fills it from the description and reports it.
   - Magazines: `Bücher & andere Medien > Zeitschriften` — no brand or colour
@@ -702,9 +693,9 @@ eBay. Set `EBAY_APPLIES: no` in the action file.
     **This leaf allows only the condition "Neu, mit Etikett" and explicitly bans
     used or tested items.** That is a constraint on what may be listed here, not
     a licence to relabel: if the film is opened, expired-but-used, or its box is
-    damaged, it does not become "Neu, mit Etikett" — set `VINTED_APPLIES: no`
-    rather than over-claiming. A 2026-08-08 run listed a torn-open Golden
-    Moments box as "Neu, mit Etikett" on this basis.
+    damaged, it does not become "Neu, mit Etikett" — write its true
+    `VINTED_CONDITION`; the vinted-lister checks the live condition list and
+    skips Vinted if that condition is not offered.
   - Power supplies / chargers (Netzteil, Ladegerät, PSU): searching "Netzteil"
     in the Vinted picker returns exactly these leaves — **Effektpedale,
     Computer-Netzteile, Steckdosenleisten, Einwegbatterien, Akkubatterien,
@@ -724,14 +715,13 @@ eBay. Set `EBAY_APPLIES: no` in the action file.
     Smarte Thermostate` — not "Smarte Steckdosen & Schalter". Vinted makes no
     room-vs-radiator distinction; both go here
   - **`Home > Werkzeuge & Heimwerken > Smart Home & Sicherheit` — the complete
-    leaf list** (verified in the 2026-07-24 run; there are no others):
+    leaf list** (read from the live picker in July 2026; there are no others):
     Smart-Home-Hubs / Smarte Türschlösser / Smarte Thermostate / Smarte Rauch- &
     Gaswarnmelder / Smarte Lichter & Glühlampen / Smarte Steckdosen & Schalter /
     Video-Türklingeln / Überwachungskameras / Vorhängeschlösser.
     **There is no leaf for sensors or motion detectors** — a Bewegungsmelder,
     Tür-/Fensterkontakt or similar sensor goes under `Smart-Home-Hubs`. Do not
-    draft `Sicherheitskameras & Sensoren`; that leaf does not exist (drafted
-    once, 2026-07-24)
+    draft `Sicherheitskameras & Sensoren`; that leaf does not exist
   - Picture frames (Bilderrahmen): `Home > Wohnaccessoires > Rahmen` — there
     is no "Bilderrahmen" leaf and nothing under "Dekoration"; the only other
     search hit ("Kinder > Möbel & Deko > Deko & Andenken") is wrong
@@ -771,13 +761,15 @@ not mentioned — the user adds it via `/listing-setup`.
 
 Record the answer. Only draft description blocks for the selected platforms.
 Set KA_APPLIES, EBAY_APPLIES, and VINTED_APPLIES accordingly (these can be
-further restricted by logic — e.g., EBAY_APPLIES=no if no shipping — but they
+further restricted by logic — e.g., EBAY_APPLIES=no and VINTED_APPLIES=no if
+no shipping — but they
 can never be "yes" for a platform the user deselected).
 
 ### Step A: Gather all information
 
 Collect everything before writing. Ask in logical groups — multiple related
-questions per message is fine. Do not touch any website.
+questions per message is fine. Open no selling form; read-only lookups are
+allowed (see the top of this skill).
 
 **A0b. Determine the item source — default to scanning the listing folder.**
 
@@ -815,8 +807,8 @@ way the user starts a run:
    handle **one item per run** (one full draft → approval → lister cycle each).
    If the user says "list them all", process them sequentially, one complete run
    per folder. **When more than one item is headed for Kleinanzeigen, say up
-   front that KA allows at most 5 drafts at once** — a 2026-08-23 batch lost a
-   fully filled form (six photos uploaded) to that cap on the fourth item. The
+   front that KA allows at most 5 drafts at once** — at the cap, a fully filled
+   form cannot be saved. The
    user can clear old drafts before the browser work starts.
 5. **Mixed source** (a temp folder *and* loose images in the base folder both
    present) → do not silently combine them. Ask the user which is the item to list.
@@ -836,10 +828,9 @@ gather normally.
 - Look up the model number — confirm with the user what you found
 - **Ask for dimensions when size decides the purchase** (enclosures, furniture,
   frames, bags, cases). Facts handed in after the drafts exist must be patched
-  into three platforms by hand (2026-08-23).
+  into three platforms by hand.
 - Film boxes print ISO/DIN as "3200/36°" — the number after the slash is DIN,
-  never the frame count (an Ilford 120 roll was nearly drafted as a 36-exposure
-  135 film, 2026-08-30).
+  never the frame count.
 - **EAN from photos:** If the EAN is on the packaging photo, crop generously
   (the whole corner / label area, full resolution, rotated upright if needed)
   before running a barcode decoder. If automated decoding fails, read the
@@ -848,6 +839,10 @@ gather normally.
 
 **A2. Images**
 - Acknowledge images if provided ("Ich sehe [n] Fotos des Artikels")
+- **Personal data.** Look at every photo at full size for address labels,
+  names, order numbers, IMEI or serial numbers. If anything is legible, name it
+  to the seller; that photo is staged only on an explicit yes. This applies
+  even when the seller skips approval steps.
 - Determine whether the photos exist **on disk**, since automatic upload needs
   real files:
   - **If the photos came from the A0b folder scan**, they are already on disk in
@@ -942,7 +937,11 @@ file verbatim:
   size came out Klein — that covers electronics shipped in their original box
   (OVP) **and rigid or bulky bare items** (a metal CPU cooler, a cast-iron
   bracket): Vinted "Klein" means large envelope, and a stiff object that would
-  tear or bulge one ships in a small box.
+  tear or bulge one ships in a small box. Depending on the category the form
+  offers either Klein / Mittel / Groß / Groß und schwer or the weight tiers
+  5 kg / 10 kg / 20 kg / 30 kg. Write `Groß und schwer` or a weight tier only
+  when you know the category offers it; otherwise keep the derived value — the
+  vinted-lister reads the live options and picks the smallest that fits.
 
 **A6. Catalog match and title**
 - State which catalog product you'll match to
@@ -963,7 +962,7 @@ file verbatim:
 ### Step B: Write the complete draft
 
 **This is your main deliverable.** After Step A, your next message must be the
-complete draft text below. Do not navigate to any website. Just write the text.
+complete draft text below. Do not open any selling form. Just write the text.
 
 Every word, exactly as it will appear on the platforms. Not a summary. Not an
 outline. The actual sentences, the actual HTML, the actual legal disclaimers
@@ -989,8 +988,8 @@ Use this exact format:
 
 **ZUSTAND:** eBay: [EBAY_CONDITION] (Beschreibung: "[condition text in German]") / KA: [dropdown value] / Vinted: [VINTED_CONDITION]
 
-**VERSAND:** KA [Klein/Mittel/Groß] / eBay [exact policy name] ([one-line size/weight reasoning]) / Vinted: [Vinted-Versand / Selbst verschicken / Abholung]
-(or: Kein Versand — Kleinanzeigen + Vinted Abholung, kein eBay)
+**VERSAND:** KA [Klein/Mittel/Groß] / eBay [exact policy name] ([one-line size/weight reasoning])
+(or: Kein Versand — nur Kleinanzeigen, kein eBay, kein Vinted)
 
 **ANGEBOTSTYP:** [Sofort-Kaufen / Auktion ab €X] / Preisvorschläge: Aktiviert
 
@@ -1055,20 +1054,17 @@ an unambiguous go-ahead.
 return to Step C — do not create folders, stage photos, or write any file.
 
 **A listing run is not "create some drafts". It is: run folder → action file →
-validator green → listers → `feedback.md`.** The run is not complete, and must
-not be reported as complete, until `feedback.md` exists on disk. Steps 1–4 below
-all happen **before you open any website**. Do not start browser work and
-archive afterwards: in the 2026-08-14 and 08-15 runs the archive was written
-only after the user asked, days later, with all drafts already live — one run
-diagnosed itself exactly right: *"Ich habe die Aufgabe als 'Entwürfe anlegen'
-gelesen statt als 'Listing-Lauf durchführen'."*
+validator green → `feedback.md` created → listers, each appending to it.** The
+run is not complete, and must not be reported as complete, until every lister
+that ran has appended its section. Steps 1–5 below
+all happen **before any selling form is opened**. Do not start browser work and
+archive afterwards.
 
 **One run = one item = one folder.** When the user hands you several items,
 each gets its own folder, its own action file, and its own `feedback.md`
 describing that item's run. Never write one shared feedback file into several
-folders: the 2026-08-08 batch copied one file into three folders, and its
-blanket claim that the film was "versiegelt" was false for an item whose own
-action file recorded a torn-open box.
+folders — what is true for one item (e.g. "versiegelt") can be false for the
+next.
 
 Once approved:
 
@@ -1085,8 +1081,8 @@ Once approved:
      already carries the date and slug, so the file name does not repeat them).
    - **Everything for this run lives in this one per-item folder, and that folder
      always lives under a `Listings/` parent.** That means: `listing.md`, the
-     staged/processed photos (`01.jpg`, `02.jpg`, …), and the `feedback.md` the
-     listers write at the end (see the lister skills) all go directly in
+     staged/processed photos (`01.jpg`, `02.jpg`, …), and `feedback.md` (you
+     create it in step 5, the listers append to it) all go directly in
      `Listings/[YYYY-MM-DD]-[slug]/`. There is no separate `photos/` subfolder,
      and nothing for this run is written outside this folder. If a `Listings/`
      folder does not exist yet, create it — do not scatter listing files at the
@@ -1098,6 +1094,10 @@ Once approved:
      tell the user the exact item-folder path and ask them to drop the original
      photos in there, then wait. Once they confirm, list the folder (`ls`) to pick
      up the originals. If they can't, set `PHOTO_FILES: NONE` and continue.
+   - **Gate — personal data.** Before staging, look at every photo at full size
+     for address labels, names, order numbers, IMEI or serial numbers. If
+     anything is legible, name it to the seller and stage that photo only on an
+     explicit yes. This applies even when the seller skips approval steps.
    - Stage each photo **directly in the item folder**, numbered in display order:
      `01.[ext]`, `02.[ext]`, … The first photo becomes the title image.
    - **Convert HEIC/HEIF to JPEG.** iPhone photos are HEIC by default and
@@ -1114,26 +1114,24 @@ Once approved:
      width stays above 500 px (`sips -g pixelWidth [file]`) and pick a larger
      `-Z` value if needed. `2500` is safe for normal aspect ratios; do not
      downscale below ~1000 px on the long edge.
-   - **Resize ONLY with `sips`. Never use Pillow/PIL, ImageMagick, or any other
-     library to resize a listing photo.** `sips` honours the EXIF orientation
-     tag; Pillow neither applies nor preserves it on save, so a resized photo is
-     written in raw (rotated) pixel orientation and gets uploaded sideways/upside
-     down. User photos arrive correctly oriented and must stay that way. If — and only if — `sips` is genuinely unavailable and
-     you must fall back to Python, call `ImageOps.exif_transpose(img)` to bake the
-     orientation into the pixels **before** saving.
-   - **`sips` availability:** `sips` is macOS-only and is absent in the Cowork
-     sandbox **and on the device-side Linux VM** (`device_bash`) alike — check
-     `command -v sips` before calling it, every run. If unavailable: PIL/Pillow
-     **read-only** checks (dimensions, format) are fine; for resize, use
-     `ImageOps.exif_transpose(img)` first, then `img.save(…, quality=95)`, and
-     verify orientation afterward. HEIC needs the `pillow-heif` plugin
-     (`pip install pillow-heif`, then `from pillow_heif import register_heif_opener;
-     register_heif_opener()`); ImageMagick 6 on the VM has no HEIC delegate.
-   - **Verify orientation after every resize.** After downscaling, read the new
-     dimensions (`sips -g pixelWidth -g pixelHeight [file]`) and confirm the
-     portrait/landscape relationship matches the original (a portrait source must
-     stay W < H). If it flipped, the orientation was mishandled — re-stage the
-     photo with `sips`.
+   - **Resize and convert with `sips` where it exists, otherwise with Pillow —
+     no other tool.** Check `command -v sips` first, every run: `sips` is
+     macOS-only and is absent in the Cowork sandbox **and on the device-side
+     Linux VM** (`device_bash`) alike. The `sips` commands in the two bullets
+     above are the `sips` route. `sips` honours the EXIF orientation tag;
+     Pillow neither applies nor preserves it on save, so with Pillow call
+     `ImageOps.exif_transpose(img)` to bake the orientation into the pixels
+     **before** `img.save(…, quality=95)` — otherwise the photo is written in
+     raw (rotated) pixel orientation and gets uploaded sideways or upside down.
+     User photos arrive correctly oriented and must stay that way. HEIC with
+     Pillow needs the `pillow-heif` plugin (`pip install pillow-heif`, then
+     `from pillow_heif import register_heif_opener; register_heif_opener()`);
+     ImageMagick 6 on the VM has no HEIC delegate.
+   - **Verify orientation after every resize or conversion.** Read the new
+     dimensions (`sips -g pixelWidth -g pixelHeight [file]`, or `img.size` in
+     Pillow) and confirm the portrait/landscape relationship matches the
+     original (a portrait source must stay W < H). If it flipped, the
+     orientation was mishandled — re-stage the photo from its original.
    - **Delete the originals to avoid duplicates.** Once the numbered `01..n` files
      exist and are verified (correct size/format), delete the original
      un-numbered source files **that live in the item folder** (e.g.
@@ -1167,7 +1165,7 @@ Once approved:
      **as paths the browser upload tool can read.** In the Cowork container
      that is the connected folder's mount under `/mnt/user-data/uploads/…`;
      `/tmp/…` copies and device-side paths are rejected with "only files this
-     session is allowed to read" (three 2026-08-30 runs). When the staged
+     session is allowed to read". When the staged
      photos live only on the device, transfer them (`device_stage_files`) and
      record the resulting uploads path. Do this **before** running the
      validator — it checks that every `PHOTO_FILES` entry exists, so validating
@@ -1190,17 +1188,17 @@ Once approved:
    the approved draft text in the conversation counts for nothing once they
    diverge. Check at minimum: titles, all prices, `SHIPPING_KA_METHODS`,
    `SHIPPING_KA_SIZE`, `VINTED_PACKAGE_SIZE`, `SHIPPING_EBAY_POLICY`,
-   condition values. In the 2026-07-24 Philips Hue run the approved draft said
-   "Hermes Päckchen + DHL Paket 2 kg" while the action file said "DHL Paket
-   2 kg, Hermes S-Paket" — the lister faithfully deselected the Päckchen the
+   condition values. If, for example, the approved draft names Hermes Päckchen
+   and the action file does not, the lister faithfully deselects a method the
    user had approved. If a value changed after approval for a good reason, tell
    the user; never let the two disagree silently.
 
 4. **Validate the action file — mandatory gate.** Run
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate_action_file.py" <path to listing.md>`.
-   (The validator finds the seller config on its own by walking up from the
-   action file; pass a config path as a second argument only if it lives
-   elsewhere.)
+   (The validator finds the seller config by walking up from the action file.
+   **A missing config is an error**, not a warning: when the config is not
+   above the file you validate, pass its path as the second argument —
+   `… validate_action_file.py <path to listing.md> <path to de-marketplace-listing.local.md>`.)
    If that path does not exist, the plugin root did not resolve for this
    environment (in the Cowork sandbox it is
    `/sessions/<id>/mnt/.remote-plugins/plugin_*/scripts/validate_action_file.py`);
@@ -1209,23 +1207,27 @@ Once approved:
    and use that path. If the script only exists in a different environment
    than the action file (plugin in the container, `listing.md` on the device),
    copy `listing.md` and the seller config to where the script is and validate
-   there. Never skip the gate because the path didn't resolve.
+   there, passing the config copy as the second argument. Never skip the gate
+   because the path didn't resolve.
 
    On exit 1, fix every reported error in the file and re-run until it exits 0
    — never hand a failing file to the listers.
 
    **Warnings do not block, but every warning must be resolved before handoff
    — either fix the file or state the reason to the user.** Do not simply list
-   them and move on. A warning here is nearly always a real drafting mistake:
-   a Klein item without Hermes Päckchen, a `VINTED_PACKAGE_SIZE` that
-   contradicts `SHIPPING_KA_SIZE`, a Vinted price below the eBay price. All
-   three shipped wrong in the 2026-07-24 Philips Hue run because the warnings
-   were treated as informational. If a warning is genuinely the intended
-   exception (a Klein item that really needs a box; a rigid item that needs a
-   larger Vinted size), say so explicitly in the draft summary so the user can
-   object.
+   them and move on. A warning here is nearly always a real drafting mistake
+   (a Vinted price below the eBay price, for example); treating it as
+   informational ships the mistake. If a warning is genuinely the intended
+   exception, say so explicitly in the draft summary so the user can object.
 
-5. **Tell the user** the path where the file was saved.
+5. **Create `feedback.md`** in the run folder as soon as the validator exits 0
+   and before any lister runs. First line exactly
+   `> Plugin v[PLUGIN_VERSION] — Lauf [YYYY-MM-DD] — Modell [model], Effort [effort]`
+   (the version from the **Plugin version:** line at the top of this skill; the
+   model and reasoning effort you are running with, `unbekannt` only when you
+   genuinely cannot tell), then your own notes on the drafting: what went
+   smoothly, what the user corrected, anything you were unsure about. Then
+   **tell the user** the path where the action file was saved.
 
 6. **Immediately continue** with the kleinanzeigen-lister, ebay-lister, and
    vinted-lister skills for the applicable platforms — that is the canonical
@@ -1243,20 +1245,17 @@ Once approved:
    `PHOTO_FILES`; if it is `NONE`, drafts are saved without photos and the
    user adds them manually when reviewing.
 
-7. **`feedback.md` is your deliverable, not the listers'.** The listers write it
-   when they finish normally (see their skills), but the obligation is the
-   drafter's and it is **unconditional**: if the run ends for any other reason —
-   the user stops it, a platform is skipped, tooling stays down, you run out of
-   context, only the draft was wanted — write `feedback.md` yourself into the run
-   folder before you stop, describing how far the run got and why it ended.
-   Never end a run with the folder lacking one.
-
-   This is the single most-violated rule in the plugin's history. Across
-   2026-07-24 … 08-17, **twenty runs produced no `feedback.md` at all** until the
-   user asked weeks later; the files then had to be reconstructed from compacted
-   sessions and several are admittedly unreliable. Writing learnings to project
-   memory instead does **not** discharge this — both get written, and the run
-   folder is the one the developer reads.
+7. **`feedback.md` has one rule.** You create it in step 5; each lister appends
+   its own section when it finishes or stops early; nobody overwrites what is
+   already there; the run summary comes after the last applicable lister. The
+   obligation stays the drafter's and it is **unconditional**: if the run ends
+   for any other reason — the user stops it, a platform is skipped, tooling
+   stays down, you run out of context, only the draft was wanted — add to
+   `feedback.md` yourself before you stop (create it if it does not exist
+   yet), describing how far the run got and why it ended. Never end a run with
+   the folder lacking one. Writing learnings to project memory instead does
+   **not** discharge this — both get written, and the run folder is the one
+   the developer reads.
 
 ## Action file format
 
@@ -1284,9 +1283,9 @@ KA_PRICE: [e.g. 45]
 CONDITION_TEXT_DE: [verbatim German condition text]
 CONDITION_TEXT_EN: [verbatim English translation of condition text]
 ZUSTANDSBESCHREIBUNG_DE: [condition only — no accessories — for eBay Zustandsbeschreibung field]
-EBAY_CONDITION: [eBay condition dropdown label — Neu / Neu: Sonstige (siehe Artikelbeschreibung) / Gebraucht / Defekt — per the unified condition table / NONE if EBAY_APPLIES is no]
-CONDITION_DROPDOWN_KA: [Neu / Sehr Gut / Gut / In Ordnung / Defekt]
-LISTING_TYPE: [Sofort-Kaufen / Auktion]
+EBAY_CONDITION: [eBay condition dropdown label — Neu / Neu: Sonstige (siehe Artikelbeschreibung) / Gebraucht / Als Ersatzteil / defekt (the last is one label: "Als Ersatzteil / defekt", written without quotes) — per the unified condition table / NONE if EBAY_APPLIES is no]
+CONDITION_DROPDOWN_KA: [Neu / Sehr Gut / Gut / In Ordnung / Defekt / NONE if KA_APPLIES is no]
+LISTING_TYPE: [Sofort-Kaufen / Auktion / NONE if EBAY_APPLIES is no]
 AUCTION_START_PRICE: [e.g. 100.00 / NONE]
 SHIPPING_OFFERED: [yes / no]
 SHIPPING_SCOPE: [DE-only / DE+EU / NONE]
@@ -1307,14 +1306,13 @@ VINTED_APPLIES: [yes / no]
 VINTED_PRICE: [e.g. 44.99]
 VINTED_CONDITION: [Neu, mit Etikett / Neu / Sehr gut / Gut / Zufriedenstellend / Nicht voll funktionsfähig / NONE]
 VINTED_CATEGORY: [exact leaf category path on vinted.de, e.g. "Elektronik > Videospiele & Konsolen > Controller" / NONE]
-VINTED_SHIPPING: [Vinted-Versand / Selbst verschicken / Abholung / NONE]
 VINTED_BRAND: [brand name as it would appear in Vinted's brand dropdown / NONE]
 VINTED_BRAND_FALLBACK: [Markenname nutzen (use VINTED_BRAND as a custom brand name — for real brands not in Vinted's database) / Keine Marke erkannt / Keine Marke / NONE]
 VINTED_COLOR: [one or two colors from Vinted palette, comma-separated, e.g. "Schwarz" or "Schwarz, Silber" / NONE]
 VINTED_PLATFORM: [gaming platform if category requires it, e.g. "PS5" / NONE]
 VINTED_MATERIAL: [material/composition for apparel & shoes when known, e.g. "100% Schurwolle" — never guessed from EAN / NONE]
 VINTED_SIZE: [apparel/shoe size as shown in Vinted's Größe selector, e.g. "48" or "M" or "42" / NONE for non-apparel]
-VINTED_PACKAGE_SIZE: [Klein / Mittel / Groß — derived from SHIPPING_KA_SIZE / NONE]
+VINTED_PACKAGE_SIZE: [Klein / Mittel / Groß — derived from SHIPPING_KA_SIZE; Groß und schwer / 5 kg / 10 kg / 20 kg / 30 kg only when the category is known to offer them / NONE]
 
 ===EBAY_DESCRIPTION_START===
 [Complete verbatim HTML — German block + <hr> + English block (or just the

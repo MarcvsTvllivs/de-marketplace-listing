@@ -68,9 +68,10 @@ sessions treat "list this" as a plugin run. Re-run it anytime to change values
 | `ebay_returns` | The returns option to select on eBay, verbatim |
 | `ebay_shipping_policies` | Your eBay business-policy names, by size tier (see guide below) |
 
-Without a config file, the drafter asks for the values it needs per run and
-offers to save them; eBay listing is blocked until shipping policies are
-configured.
+The config file is required — the validator stops without one. If a run
+starts before `/listing-setup` has been run, the drafter asks for the values it
+needs and saves them as this file before it validates; eBay listing is blocked
+until shipping policies are configured.
 
 ## Prerequisites
 
@@ -201,8 +202,9 @@ legal boilerplate at all.
 - Listings are saved as drafts ("Entwurf speichern").
 - Shipping methods: Kleinanzeigen pre-selects category-recommended methods. The
   skill opens the "Empfehlung für dein Produkt" modal via the chevron on the
-  Versandmethoden row, adjusts the pre-checked method checkboxes to match the
-  action file, and confirms with "Bestätigen". If the recommendations don't
+  Versandmethoden row, ticks every method the action file names, unticks
+  Hermes Päckchen only when the file does not name it (larger pre-selected
+  methods stay on), and confirms with "Bestätigen". If the recommendations don't
   include the right methods, it falls back to the "Andere Versandmethoden"
   size picker. Selections are verified via screenshot before saving.
 
@@ -216,8 +218,11 @@ legal boilerplate at all.
 - Selecting a premium brand (Apple, Nike, Adidas, etc.) triggers an
   "Echtheitsnachweis" (authenticity) modal — the skill dismisses it
   automatically.
-- The shipping size (Klein / Mittel / Groß) is set from the action file and may
-  differ from Vinted's pre-selected recommendation.
+- The package size is set from the action file and may differ from Vinted's
+  pre-selected recommendation. Depending on the category the form offers sizes
+  (Klein / Mittel / Groß / Groß und schwer) or weight tiers (5 / 10 / 20 /
+  30 kg); when the action file's value is not offered, the skill picks the
+  smallest offered option that fits and says so.
 
 ## Development
 

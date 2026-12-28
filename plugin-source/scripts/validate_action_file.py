@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
 """Deterministic validator for listing action files (LISTING ACTION FILE v1).
 
-Checks every machine-checkable invariant from listing-drafter/SKILL.md:
-field presence, enums, price formats, title lengths, verbatim disclaimers,
-description-block structure, photo staging (PHOTO_FILES paths exist, sizes,
-formats, order), and cross-field logic.
+Checks the machine-checkable rules of listing-drafter/SKILL.md: field
+presence, enums, price formats, title rules, verbatim disclaimers,
+description-block structure for the configured language mode, photo staging
+(PHOTO_FILES formats, location, sizes, order), and cross-field logic. Rules
+that need a look at the live platform (category leaves, condition options)
+are left to the listers.
 
-Seller-specific checks (platforms, eBay policy names, location, pickup area,
-pricing style, disclaimers on/off, languages) come from the seller config
-(.claude/de-marketplace-listing.local.md), found by walking up from the action
-file — or passed explicitly as the second argument. Without a config those
-checks degrade to warnings.
+The seller config (.claude/de-marketplace-listing.local.md) is REQUIRED. It is
+found by walking up from the action file, or passed as the second argument —
+always pass it when you validate a copy of the action file that lives outside
+the listing folder.
 
 Usage:
     python3 validate_action_file.py <action-file.md> [seller-config.md]
 
-Exit codes: 0 = pass (warnings allowed), 1 = one or more errors, 2 = unreadable.
+Exit codes:
+    0  pass (warnings allowed)
+    1  one or more errors in the action file, or no seller config found
+    2  the validator could not run: wrong arguments, an unreadable action
+       file, or a seller config that is unreadable or has an unknown or
+       blank value (the message names the key)
 """
 
+import html
+import json
 import os
 import re
 import sys
@@ -31,19 +39,25 @@ REQUIRED_FIELDS = [
     "EBAY_CONDITION", "CONDITION_DROPDOWN_KA", "LISTING_TYPE",
     "AUCTION_START_PRICE",
     "SHIPPING_OFFERED", "SHIPPING_SCOPE", "SHIPPING_KA_SIZE",
-    "SHIPPING_KA_METHODS", "SHIPPING_EBAY_POLICY", "EBAY_RETURNS",
+    "SHIPPING_KA_METHODS", "SHIPPING_EBAY_POLICY",
     "EBAY_CATALOG_PRODUCT",
-    "EBAY_CATALOG_EAN", "EBAY_CATEGORY_HINT",
-    "PHOTO_COUNT", "PHOTO_FILES", "LOCATION", "KA_DIREKT_KAUFEN",
+    "EBAY_CATALOG_EAN",
+    "PHOTO_COUNT", "PHOTO_FILES", "LOCATION",
     "EBAY_APPLIES", "KA_APPLIES", "VINTED_APPLIES", "VINTED_PRICE",
-    "VINTED_CONDITION", "VINTED_CATEGORY", "VINTED_SHIPPING", "VINTED_BRAND",
+    "VINTED_CONDITION", "VINTED_CATEGORY", "VINTED_BRAND",
     "VINTED_BRAND_FALLBACK", "VINTED_COLOR", "VINTED_PLATFORM",
     "VINTED_MATERIAL", "VINTED_SIZE", "VINTED_PACKAGE_SIZE",
 ]
+# Not required: EBAY_QUANTITY, EBAY_RETURNS, KA_DIREKT_KAUFEN and
+# EBAY_CATEGORY_HINT joined the format later and get a default when an older
+# action file lacks them (apply_defaults). VINTED_SHIPPING is retired — the
+# Vinted form has no shipping-method control — and is ignored when present.
 
 ENUMS = {
-    "CONDITION_DROPDOWN_KA": {"Neu", "Sehr Gut", "Gut", "In Ordnung", "Defekt"},
-    "LISTING_TYPE": {"Sofort-Kaufen", "Auktion"},
+    # NONE follows the platform (check_none_follows_platform): allowed here,
+    # refused there while the field's platform applies.
+    "CONDITION_DROPDOWN_KA": {"Neu", "Sehr Gut", "Gut", "In Ordnung", "Defekt", "NONE"},
+    "LISTING_TYPE": {"Sofort-Kaufen", "Auktion", "NONE"},
     "SHIPPING_OFFERED": {"yes", "no"},
     "EBAY_APPLIES": {"yes", "no"},
     "KA_APPLIES": {"yes", "no"},
@@ -52,8 +66,10 @@ ENUMS = {
     "SHIPPING_KA_SIZE": {"Klein", "Mittel", "Groß", "NONE"},
     "VINTED_CONDITION": {"Neu, mit Etikett", "Neu", "Sehr gut", "Gut",
                          "Zufriedenstellend", "Nicht voll funktionsfähig", "NONE"},
-    "VINTED_SHIPPING": {"Vinted-Versand", "Selbst verschicken", "Abholung", "NONE"},
-    "VINTED_PACKAGE_SIZE": {"Klein", "Mittel", "Groß", "NONE"},
+    # The Vinted form offers one of two sets, depending on the category: four
+    # sizes or four weight tiers (read on the live form, 2026-12-27).
+    "VINTED_PACKAGE_SIZE": {"Klein", "Mittel", "Groß", "Groß und schwer",
+                            "5 kg", "10 kg", "20 kg", "30 kg", "NONE"},
     "VINTED_BRAND_FALLBACK": {"Markenname nutzen", "Keine Marke erkannt",
                               "Keine Marke", "NONE"},
     "KA_DIREKT_KAUFEN": {"yes", "no", "NONE"},
@@ -61,15 +77,33 @@ ENUMS = {
 
 CONFIG_BASENAME = os.path.join(".claude", "de-marketplace-listing.local.md")
 
-# Seller config, loaded in main(). None when no config file was found — the
-# seller-specific checks then degrade to warnings.
+# Seller config, loaded and linted in main(). Required: without one main()
+# reports a single error and stops, so every check below can rely on it.
 CFG = None
+
+# Enum-like config keys. Values are compared case-insensitively; an unknown or
+# blank value stops the run with exit 2 and a message naming the key.
+CONFIG_ENUMS = {
+    "languages": {"bilingual", "german-only", "english-only"},
+    "disclaimers": {"yes", "no"},
+    "pricing_style": {"psychological", "verbatim"},
+    "ka_direkt_kaufen": {"yes", "no"},
+}
+
+PLATFORM_FIELDS = {"ebay": "EBAY_APPLIES", "kleinanzeigen": "KA_APPLIES",
+                   "vinted": "VINTED_APPLIES"}
+
+
+class ConfigError(Exception):
+    """The seller config cannot be used; reported as exit 2."""
 
 
 def load_config(action_path, explicit=None):
-    """Parse the seller config's YAML frontmatter (flat keys plus one level of
-    nesting for ebay_shipping_policies). Found by walking up from the action
-    file unless a path is passed explicitly. Returns a dict or None."""
+    """Parse and lint the seller config's YAML frontmatter (flat keys plus one
+    level of nesting for ebay_shipping_policies). Found by walking up from the
+    action file unless a path is passed explicitly. Returns a dict, or None
+    when no config file exists on the way up; raises ConfigError for a config
+    that cannot be used."""
     path = explicit
     if path is None:
         d = os.path.dirname(os.path.abspath(action_path))
@@ -86,7 +120,7 @@ def load_config(action_path, explicit=None):
         raw = f.read()
     m = re.search(r"^---\n(.*?)\n---", raw, re.S | re.M)
     if not m:
-        return None
+        raise ConfigError(f"{path}: no frontmatter block between '---' lines")
     cfg, current = {}, None
     for line in m.group(1).splitlines():
         if not line.strip() or line.strip().startswith("#"):
@@ -96,7 +130,7 @@ def load_config(action_path, explicit=None):
         if not sep:
             continue
         indented = line[:1] in (" ", "\t")
-        key, val = key.strip(), val.strip()
+        key, val = key.strip(), val.strip().strip("\"'")
         if indented and current is not None:
             cfg[current][key] = val
         elif val == "":
@@ -105,13 +139,48 @@ def load_config(action_path, explicit=None):
         else:
             cfg[key] = val
             current = None
+    try:
+        lint_config(cfg)
+    except ConfigError as e:
+        raise ConfigError(f"{path}: {e}") from None
     cfg["_path"] = path
     return cfg
 
 
+def lint_config(cfg):
+    """Normalise the enum-like values and refuse what cannot be understood.
+    A key that is absent is fine (the drafter's defaults apply); a key that is
+    present must have a usable value."""
+    for key, val in cfg.items():
+        if key == "ebay_shipping_policies":
+            if not isinstance(val, dict) or not val:
+                raise ConfigError("ebay_shipping_policies: expected indented "
+                                  "'tier: policy name' lines (delete the key if "
+                                  "you have no eBay policies)")
+            for tier, name in val.items():
+                if not name:
+                    raise ConfigError(f"ebay_shipping_policies.{tier}: blank value "
+                                      f"(delete the line if you have no such policy)")
+        elif not isinstance(val, str):
+            raise ConfigError(f"{key}: blank value")
+    for key, allowed in CONFIG_ENUMS.items():
+        if key in cfg:
+            cfg[key] = cfg[key].lower()
+            if cfg[key] not in allowed:
+                raise ConfigError(f"{key}: '{cfg[key]}' is not one of {sorted(allowed)}")
+    if "platforms" in cfg:
+        names = [p.strip().lower() for p in cfg["platforms"].split(",")]
+        unknown = sorted(set(names) - set(PLATFORM_FIELDS))
+        if unknown:
+            raise ConfigError(f"platforms: {unknown} not in {sorted(PLATFORM_FIELDS)} "
+                              f"(write them comma-separated, e.g. 'platforms: ebay, "
+                              f"kleinanzeigen, vinted')")
+        cfg["platforms"] = names
+
+
 def lang():
     """'bilingual' (default) / 'german-only' / 'english-only'."""
-    return (CFG or {}).get("languages") or "bilingual"
+    return CFG.get("languages", "bilingual")
 
 
 def wants_de():
@@ -126,11 +195,9 @@ def bilingual():
     return wants_de() and wants_en()
 
 
-def disclaimers_mode():
-    """'on' / 'off' / 'unknown' (no config found)."""
-    if CFG is None:
-        return "unknown"
-    return "on" if CFG.get("disclaimers", "no") == "yes" else "off"
+def disclaimers_on():
+    return CFG.get("disclaimers", "no") == "yes"
+
 
 # eBay condition dropdown labels are category-dependent, so this is a soft
 # allow-list: an unknown value warns rather than errors, but it must be present
@@ -140,7 +207,8 @@ EBAY_CONDITION_KNOWN = {
     "Neu: Sonstige (siehe Artikelbeschreibung)",
     "Generalüberholt",
     "Gebraucht",
-    "Defekt",
+    "Als Ersatzteil / defekt",  # the live label for defective items
+    "Defekt",                   # its older spelling, still accepted
     "Neuwertig",
     "Sehr gut",
     "Gut",
@@ -151,7 +219,53 @@ VINTED_PALETTE = {"Schwarz", "Grau", "Weiß", "Creme", "Beige", "Aprikose",
                   "Orange", "Rot", "Pink", "Lila", "Blau", "Grün", "Braun",
                   "Silber", "Gold", "Bunt", "Klar"}
 
-KA_TO_VINTED_SIZE = {"Klein": "Klein", "Mittel": "Mittel", "Groß": "Groß"}
+# All-caps words the drafter is told to keep in a Vinted title (its list is
+# USB, RAM, HDMI, 4K, PS5; only a word of 4+ letters can trip the check).
+VINTED_CAPS_OK = {"HDMI"}
+
+# Kleinanzeigen/Vinted share one size scale; the Vinted weight tiers do not.
+SIZE_SCALE = ["Klein", "Mittel", "Groß"]
+
+# The Kleinanzeigen floor for size Klein (listing-drafter "Shipping
+# configuration"); every shipping message quotes it in full.
+KA_KLEIN_SETS = ("letter-sized Klein = Hermes Päckchen + DHL Paket 2 kg + "
+                 "Hermes S-Paket; any other Klein = DHL Paket 2 kg + Hermes S-Paket")
+
+# NONE follows the platform: a field its platform needs must not be NONE (or
+# empty) while that platform applies. Prices are covered by their format
+# checks; the condition sentences are added per language mode; the shipping
+# fields are needed only when shipping is offered.
+NEEDED = {
+    "EBAY": ["LISTING_TYPE", "EBAY_CONDITION", "EBAY_RETURNS"],
+    "KA": ["CONDITION_DROPDOWN_KA", "CONDITION_TEXT_DE"],
+    "VINTED": ["VINTED_CONDITION", "VINTED_CATEGORY"],
+}
+NEEDED_WHEN_SHIPPED = {
+    "EBAY": ["SHIPPING_EBAY_POLICY", "SHIPPING_SCOPE"],
+    "KA": ["SHIPPING_KA_SIZE", "SHIPPING_KA_METHODS", "KA_DIREKT_KAUFEN"],
+    "VINTED": ["VINTED_PACKAGE_SIZE"],
+}
+
+SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(\+[0-9A-Za-z.-]+)?$")
+
+# A title must not carry an expiry date: one of these words together with a
+# month-year or a year. A bare date (a magazine's issue month) is fine.
+TITLE_EXPIRY_WORD = re.compile(r"(?i)\b(?:abgelaufen|expired|mhd)\b")
+TITLE_DATE = re.compile(r"\b(?:(?:0?[1-9]|1[0-2])\s?[/.-]\s?(?:(?:19|20)\d{2}|\d{2})"
+                        r"|(?:19|20)\d{2})\b")
+
+# Typical ASCII transliterations of umlauts in listing German. None of these
+# stems occurs in an English word.
+TRANSLITERATED = re.compile(
+    r"(?i)\b\w*(?:fuer|ueber|oeffn|faehig|waehr|behoer|geraet|stueck|groess|prueft"
+    r"|haeus|moegl|staend|saetzl|kaeuf|rueck|laeng|hoehe|staerk|aelter|spaet"
+    r"|naechst|koenn|natuerl|kuehl|luefter|huelle|schluess|aeusser|beschaedig"
+    r"|buero)\w*\b")
+
+# A generator variable ({CE}) or a bracket placeholder of the drafter's own
+# templates that was never filled in.
+PLACEHOLDER = re.compile(r"\{[A-Z_]{1,20}\}"
+                         r"|\[(?:title|title in English|product|brief descriptor|pickup_area)\]")
 
 DISCLAIMER_DE_P1 = ("Die Ware wird unter Ausschluss jeglicher Gewährleistung "
                     "verkauft. Der Ausschluss gilt nicht für Schadenersatzansprüche "
@@ -187,6 +301,12 @@ def normalize(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
+def fold(text):
+    """normalize() plus entities and case — for comparing a sentence that one
+    block writes as HTML and another as plain text."""
+    return html.unescape(normalize(text)).casefold()
+
+
 def parse(path):
     with open(path, encoding="utf-8") as f:
         raw = f.read()
@@ -196,13 +316,37 @@ def parse(path):
     # override FIELDS values.
     header = re.split(r"^===[A-Z_]+_START===", raw, maxsplit=1, flags=re.M)[0]
     for m in re.finditer(r"^([A-Z][A-Z0-9_]+):[ \t]*(.*)$", header, re.M):
-        fields[m.group(1)] = m.group(2).strip()
+        key, val = m.group(1), m.group(2).strip()
+        if fields.get(key, val) != val:
+            err(f"field {key} appears twice with different values "
+                f"('{fields[key]}' and '{val}')")
+        fields[key] = val
     blocks = {}
     for name in ("EBAY_DESCRIPTION", "KA_DESCRIPTION", "VINTED_DESCRIPTION"):
+        if raw.count(f"==={name}_START===") > 1:
+            err(f"{name} block appears more than once")
         m = re.search(rf"==={name}_START===\n(.*?)\n==={name}_END===", raw, re.S)
         if m:
             blocks[name] = m.group(1)
     return raw, fields, blocks
+
+
+def apply_defaults(fields):
+    """Fill the fields that joined the format after it settled, so an older
+    action file stays usable: the config decides them. The drafter still
+    writes them. Returns the names that were filled."""
+    shipped = fields.get("SHIPPING_OFFERED") == "yes"
+    defaults = {
+        "EBAY_CATEGORY_HINT": "NONE",
+        "EBAY_RETURNS": (CFG.get("ebay_returns", "No Return Accepted")
+                         if fields.get("EBAY_APPLIES") == "yes" else "NONE"),
+        "KA_DIREKT_KAUFEN": (CFG.get("ka_direkt_kaufen", "no")
+                             if fields.get("KA_APPLIES") == "yes" and shipped else "NONE"),
+    }
+    filled = [key for key in defaults if key not in fields]
+    for key in filled:
+        fields[key] = defaults[key]
+    return filled
 
 
 def check_fields(fields):
@@ -217,17 +361,47 @@ def check_fields(fields):
             err(f"{key}: '{val}' not in {sorted(allowed)}")
 
 
+def shipped_version():
+    """Version of the plugin this script ships in, as a tuple — or None when
+    the plugin.json next to it cannot be read (the script was copied alone)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        os.pardir, ".claude-plugin", "plugin.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            m = SEMVER.match(str(json.load(f).get("version")))
+    except (OSError, ValueError, AttributeError):
+        return None
+    return tuple(int(n) for n in m.groups()[:3]) if m else None
+
+
 def check_plugin_version(fields):
     val = fields.get("PLUGIN_VERSION")
-    if val and not re.match(r"^\d+\.\d+\.\d+(\+[0-9A-Za-z.-]+)?$", val):
-        warn(f"PLUGIN_VERSION '{val}' is not a semver (X.Y.Z, optional +build "
-             f"metadata) — should match the version in .claude-plugin/plugin.json")
+    if not val:
+        return  # presence handled by check_fields
+    m = SEMVER.match(val)
+    if not m:
+        err(f"PLUGIN_VERSION '{val}' is not a version (X.Y.Z, optional +build "
+            f"metadata) — copy it from the 'Plugin version:' line at the top of "
+            f"the skill")
+        return
+    # An older file stays usable; a newer one means the skill that wrote it and
+    # this validator come from two different copies of the plugin.
+    mine = shipped_version()
+    if mine and tuple(int(n) for n in m.groups()[:3]) > mine:
+        err(f"PLUGIN_VERSION {val} is newer than the plugin this validator ships "
+            f"in ({'.'.join(map(str, mine))}) — two different plugin copies are "
+            f"in play; update the plugin, then validate again")
 
 
 def check_titles(fields):
     title = fields.get("ITEM_TITLE", "")
     if len(title) > 80:
         err(f"ITEM_TITLE is {len(title)} chars (max 80)")
+    for key in ("ITEM_TITLE", "KA_TITLE", "VINTED_TITLE"):
+        text = fields.get(key, "")
+        if TITLE_EXPIRY_WORD.search(text) and TITLE_DATE.search(text):
+            err(f"{key} carries an expiry date ('{text}') — the date belongs in "
+                f"the description, not in a title")
     kt = fields.get("KA_TITLE", "NONE")
     if fields.get("KA_APPLIES") == "yes":
         effective_ka = kt if kt != "NONE" else title
@@ -240,7 +414,8 @@ def check_titles(fields):
         if len(effective) > 50:
             err(f"effective Vinted title is {len(effective)} chars (max 50); "
                 f"VINTED_TITLE required when ITEM_TITLE exceeds 50")
-        caps = [w for w in re.findall(r"\b[A-ZÄÖÜ]{4,}\b", effective)]
+        caps = [w for w in re.findall(r"\b[A-ZÄÖÜ]{4,}\b", effective)
+                if w not in VINTED_CAPS_OK]
         if caps:
             warn(f"Vinted title contains all-caps words {caps} — Vinted may "
                  f"reject (acronyms like HDMI are fine; brand names are not)")
@@ -257,32 +432,40 @@ def check_titles(fields):
                      f"descriptive words instead of the model code")
 
 
+def check_none_follows_platform(fields):
+    shipped = fields.get("SHIPPING_OFFERED") == "yes"
+    needed = {platform: keys + (NEEDED_WHEN_SHIPPED[platform] if shipped else [])
+              for platform, keys in NEEDED.items()}
+    for platform in ("EBAY", "VINTED"):  # KA is always German
+        needed[platform] += ((["CONDITION_TEXT_DE"] if wants_de() else [])
+                             + (["CONDITION_TEXT_EN"] if wants_en() else []))
+    reported = set()
+    for platform, keys in needed.items():
+        if fields.get(f"{platform}_APPLIES") != "yes":
+            continue
+        for key in keys:
+            if fields.get(key) in ("NONE", "") and key not in reported:
+                reported.add(key)
+                err(f"{platform}_APPLIES=yes but {key} is NONE")
+
+
 def check_ebay_condition(fields):
     val = fields.get("EBAY_CONDITION")
-    if val is None:
-        return  # presence handled by check_fields
-    if fields.get("EBAY_APPLIES") == "yes":
-        if val in ("NONE", ""):
-            err("EBAY_APPLIES=yes but EBAY_CONDITION is NONE/empty")
-        elif val not in EBAY_CONDITION_KNOWN:
-            warn(f"EBAY_CONDITION '{val}' is not a common eBay label "
-                 f"{sorted(EBAY_CONDITION_KNOWN)} — fine if it matches the "
-                 f"category's dropdown, otherwise the lister will ask")
+    if (fields.get("EBAY_APPLIES") == "yes" and val not in (None, "NONE", "")
+            and val not in EBAY_CONDITION_KNOWN):
+        warn(f"EBAY_CONDITION '{val}' is not a common eBay label "
+             f"{sorted(EBAY_CONDITION_KNOWN)} — fine if it matches the "
+             f"category's dropdown, otherwise the lister will ask")
 
 
 def check_prices(fields):
-    psycho = CFG is not None and CFG.get("pricing_style", "psychological") == "psychological"
-    no_cfg = CFG is None
+    psycho = CFG.get("pricing_style", "psychological") == "psychological"
     if fields.get("EBAY_APPLIES") == "yes":
         ep = fields.get("EBAY_PRICE", "")
         if not re.fullmatch(r"\d+(\.\d{1,2})?", ep):
             err(f"EBAY_PRICE '{ep}' is not a valid price")
-        elif not re.fullmatch(r"\d+\.99", ep):
-            if psycho:
-                err(f"EBAY_PRICE '{ep}' must end in .99 (pricing_style: psychological)")
-            elif no_cfg:
-                warn(f"EBAY_PRICE '{ep}' does not end in .99 — no seller config "
-                     f"found to confirm the pricing style")
+        elif psycho and not re.fullmatch(r"\d+\.99", ep):
+            err(f"EBAY_PRICE '{ep}' must end in .99 (pricing_style: psychological)")
     if fields.get("KA_APPLIES") == "yes":
         if not re.fullmatch(r"\d+", fields.get("KA_PRICE", "")):
             err(f"KA_PRICE '{fields.get('KA_PRICE')}' must be a whole euro amount")
@@ -293,7 +476,7 @@ def check_prices(fields):
         # can't see user intent, so non-.99 is a warning, not an error.
         if not re.fullmatch(r"\d+(\.\d{1,2})?", vp):
             err(f"VINTED_PRICE '{vp}' is not a valid price")
-        elif (psycho or no_cfg) and not re.fullmatch(r"\d+\.99", vp):
+        elif psycho and not re.fullmatch(r"\d+\.99", vp):
             warn(f"VINTED_PRICE '{vp}' is not .99-formatted — fine if "
                  f"user-stated, wrong if drafter-derived")
         if fields.get("EBAY_APPLIES") == "yes":
@@ -311,79 +494,59 @@ def check_prices(fields):
 
 def check_shipping(fields):
     offered = fields.get("SHIPPING_OFFERED")
+    ebay, ka, vinted = (fields.get(f"{p}_APPLIES") == "yes" for p in ("EBAY", "KA", "VINTED"))
     if offered == "no":
-        if fields.get("EBAY_APPLIES") == "yes":
+        if ebay:
             err("SHIPPING_OFFERED=no requires EBAY_APPLIES=no")
-        if fields.get("VINTED_SHIPPING") not in ("Abholung", "NONE", None):
-            err("SHIPPING_OFFERED=no requires VINTED_SHIPPING=Abholung (or NONE)")
+        if vinted:
+            err("SHIPPING_OFFERED=no requires VINTED_APPLIES=no (Vinted has no "
+                "pickup-only option)")
     elif offered == "yes":
-        if fields.get("SHIPPING_KA_SIZE") == "NONE" and fields.get("KA_APPLIES") == "yes":
-            err("SHIPPING_OFFERED=yes but SHIPPING_KA_SIZE is NONE")
         policy = fields.get("SHIPPING_EBAY_POLICY")
-        policies = (CFG or {}).get("ebay_shipping_policies") or {}
-        if fields.get("EBAY_APPLIES") == "yes":
-            if policy in ("NONE", "", None):
-                err("EBAY_APPLIES=yes but SHIPPING_EBAY_POLICY is NONE")
-            elif policies and policy not in policies.values():
+        policies = CFG.get("ebay_shipping_policies") or {}
+        if ebay and policy not in ("NONE", "", None):
+            if not policies:
+                err("EBAY_APPLIES=yes but the seller config has no "
+                    "ebay_shipping_policies — eBay cannot be listed without "
+                    "them (run /listing-setup)")
+            elif policy not in policies.values():
                 err(f"SHIPPING_EBAY_POLICY '{policy}' is not a configured eBay "
                     f"policy {sorted(policies.values())}")
-            elif not policies:
-                warn(f"SHIPPING_EBAY_POLICY '{policy}' cannot be verified — no "
-                     f"seller config with ebay_shipping_policies found")
-        # Hermes Päckchen is gated on the item being genuinely letter-sized
-        # (longest + shortest side <= 37 cm, flat), NOT on SHIPPING_KA_SIZE.
-        # v2.6.4 keyed it on Klein and that was wrong in both directions: it
-        # forced Päckchen onto rigid Klein items (Shelly, films, Noctua — every
-        # one correctly overridden by the run) while the user's actual rule is
-        # that Päckchen is simply too small for anything non-flat.
-        # The validator cannot measure a parcel, so it checks the one thing it
-        # can: that the two platforms agree. Päckchen on KA and a letter tier
-        # on eBay are the same physical claim and must travel together.
+        # The validator cannot measure a parcel; it checks that the methods
+        # named are a complete set. Hermes Päckchen is for letter-sized items
+        # only and the methods are a floor, never an exclusive pair: a set
+        # that names Päckchen must name the two larger methods as well.
         letter_tier = {policies.get("letter_minimal"), policies.get("letter_large")} - {None}
         ka_methods = fields.get("SHIPPING_KA_METHODS", "NONE")
-        # Unchanged v2.5.7 rule, still user-driven and still one-directional:
-        # if eBay says the item is envelope-flat, KA must at least offer the
-        # envelope method. The reverse is NOT checked — Hermes Päckchen and
-        # eBay's letter tier are different carriers with different size limits,
-        # and v2.6.3 deliberately decoupled the two.
-        if (fields.get("EBAY_APPLIES") == "yes" and policy in letter_tier
-                and fields.get("KA_APPLIES") == "yes" and ka_methods != "NONE"
-                and "Hermes Päckchen" not in ka_methods):
-            err(f"SHIPPING_EBAY_POLICY '{policy}' is letter-tier but "
-                f"SHIPPING_KA_METHODS '{ka_methods}' lacks 'Hermes Päckchen' "
-                f"(envelope items use Hermes Päckchen + DHL Paket 2 kg)")
-        # Methods are a floor, never an exclusive pair: the buyer picks and pays,
-        # so switching off a larger option only costs sales (user rule,
-        # 2026-08-17: "If a buyer wants that, let them pay for it. I am not the
-        # one paying for it."). Päckchen alone means larger methods were
-        # deselected. The v2.6.4 check this replaces asserted the opposite —
-        # that every Klein item must carry Päckchen — and fired wrongly on the
-        # Shelly, film and Noctua runs, all of which correctly overrode it.
-        if (fields.get("KA_APPLIES") == "yes" and ka_methods != "NONE"
-                and "Hermes Päckchen" in ka_methods
-                and "DHL Paket 2 kg" not in ka_methods):
-            warn(f"SHIPPING_KA_METHODS '{ka_methods}' offers 'Hermes Päckchen' "
-                 f"but not 'DHL Paket 2 kg' — methods are a floor, not a pair; "
-                 f"never switch off a larger method the buyer could choose")
+        if ka and ka_methods != "NONE":
+            # One direction only: an eBay letter tier needs the envelope method
+            # on Kleinanzeigen. Hermes Päckchen with a parcel tier on eBay is
+            # not checked (different carriers, different size limits).
+            if ebay and policy in letter_tier and "Hermes Päckchen" not in ka_methods:
+                err(f"SHIPPING_EBAY_POLICY '{policy}' is letter-tier but "
+                    f"SHIPPING_KA_METHODS '{ka_methods}' lacks 'Hermes Päckchen' "
+                    f"({KA_KLEIN_SETS})")
+            missing = [m for m in ("DHL Paket 2 kg", "Hermes S-Paket") if m not in ka_methods]
+            if "Hermes Päckchen" in ka_methods and missing:
+                err(f"SHIPPING_KA_METHODS '{ka_methods}' names Hermes Päckchen "
+                    f"without {' and '.join(missing)} ({KA_KLEIN_SETS})")
     qty = fields.get("EBAY_QUANTITY")
     if qty is not None and qty != "NONE":
-        if not qty.strip().isdigit() or int(qty.strip()) < 1:
+        if not re.fullmatch(r"[1-9][0-9]*", qty.strip()):
             err(f"EBAY_QUANTITY '{qty}' must be a whole number >= 1")
-    elif fields.get("EBAY_APPLIES") == "yes":
+    elif ebay:
         warn("EBAY_QUANTITY is absent — defaulting to 1. State it explicitly "
              "when selling more than one identical unit; a count that lives "
              "only in the conversation gets lost at the handoff")
-    if fields.get("EBAY_APPLIES") == "yes" and fields.get("EBAY_RETURNS") in ("NONE", ""):
-        err("EBAY_APPLIES=yes but EBAY_RETURNS is NONE/empty")
-    if (fields.get("KA_APPLIES") == "yes" and offered == "yes"
-            and fields.get("KA_DIREKT_KAUFEN") not in ("yes", "no", None)):
-        err("KA_APPLIES=yes with shipping but KA_DIREKT_KAUFEN is not yes/no")
-    ka_size = fields.get("SHIPPING_KA_SIZE", "NONE")
-    v_size = fields.get("VINTED_PACKAGE_SIZE", "NONE")
-    if (fields.get("VINTED_APPLIES") == "yes" and ka_size in KA_TO_VINTED_SIZE
-            and v_size != "NONE" and KA_TO_VINTED_SIZE[ka_size] != v_size):
-        warn(f"VINTED_PACKAGE_SIZE '{v_size}' does not match mapping from "
-             f"SHIPPING_KA_SIZE '{ka_size}' (expected {KA_TO_VINTED_SIZE[ka_size]})")
+    # Larger than the Kleinanzeigen size is the drafter's own exception (a
+    # rigid or boxed item); smaller is a contradiction. The weight tiers and
+    # "Groß und schwer" are not on this scale and are not compared.
+    ka_size = fields.get("SHIPPING_KA_SIZE")
+    v_size = fields.get("VINTED_PACKAGE_SIZE")
+    if (vinted and ka_size in SIZE_SCALE and v_size in SIZE_SCALE
+            and SIZE_SCALE.index(v_size) < SIZE_SCALE.index(ka_size)):
+        err(f"VINTED_PACKAGE_SIZE '{v_size}' is smaller than SHIPPING_KA_SIZE "
+            f"'{ka_size}'")
 
 
 def check_vinted_fields(fields):
@@ -391,12 +554,11 @@ def check_vinted_fields(fields):
         return
     cat = fields.get("VINTED_CATEGORY", "NONE")
     if cat == "NONE":
-        err("VINTED_APPLIES=yes but VINTED_CATEGORY is NONE")
+        pass  # reported by check_none_follows_platform
     elif ">" not in cat:
         err(f"VINTED_CATEGORY '{cat}' is not a leaf path (no '>')")
-    elif cat.strip() in ("Elektronik", "Elektronik > Sonstiges"):
-        err(f"VINTED_CATEGORY '{cat}' is a known-invalid (parent-only or "
-            f"nonexistent) node")
+    elif cat.strip() == "Elektronik > Sonstiges":
+        err(f"VINTED_CATEGORY '{cat}' is a known-invalid (nonexistent) node")
     colors = fields.get("VINTED_COLOR", "NONE")
     if colors != "NONE":
         parts = [c.strip() for c in colors.split(",")]
@@ -412,15 +574,11 @@ def check_vinted_fields(fields):
             and fields.get("VINTED_MATERIAL", "NONE") == "NONE"):
         warn("VINTED_SIZE is set (apparel) but VINTED_MATERIAL is NONE — fill the "
              "material from the care label / research when known (never from EAN)")
-    cat = fields.get("VINTED_CATEGORY", "NONE")
-    cond = fields.get("VINTED_CONDITION", "NONE")
-    if "Powerbanks" in cat and cond not in ("Neu, mit Etikett", "Neu", "NONE"):
-        warn(f"VINTED_CATEGORY contains 'Powerbanks' but VINTED_CONDITION is "
-             f"'{cond}' — Powerbanks is a new-only category on Vinted; used items "
-             f"should set VINTED_APPLIES=no")
+    # Which conditions a category accepts is not checked here: the Vinted
+    # lister reads the live dropdown and decides.
 
 
-def check_photos(fields):
+def check_photos(fields, action_dir):
     count_raw = fields.get("PHOTO_COUNT", "")
     if not re.fullmatch(r"\d+", count_raw):
         err(f"PHOTO_COUNT '{count_raw}' is not an integer")
@@ -436,29 +594,38 @@ def check_photos(fields):
     paths = [p.strip() for p in re.split(r",\s*(?=/)", files_raw)]
     if len(paths) != count:
         err(f"PHOTO_FILES has {len(paths)} paths but PHOTO_COUNT is {count}")
-    basenames = []
+    basenames, elsewhere = [], []
     for p in paths:
-        if not os.path.isfile(p):
-            # A path whose very root is absent means we are validating from a
-            # different filesystem than the one that staged the photos (the
-            # Cowork Linux sandbox cannot see macOS /Users paths). That is an
-            # environment mismatch, not a broken action file.
+        # Format and location need no file, so they are checked first.
+        ext = os.path.splitext(p)[1].lower()
+        if ext not in ALLOWED_PHOTO_EXT:
+            err(f"photo format '{ext}' not upload-safe (convert to JPEG): {p}")
+        if p.startswith("/tmp/"):
+            err(f"photo path is a session-local /tmp copy, which the upload tool "
+                f"refuses — record the staged file in the item folder: {p}")
+        basenames.append(os.path.basename(p))
+        # Staged photos live next to the action file. When the recorded path
+        # belongs to another environment (sandbox mount vs. host path), that
+        # copy is the one to check.
+        real = p if os.path.isfile(p) else os.path.join(action_dir, os.path.basename(p))
+        if not os.path.isfile(real):
+            # A path whose very root is absent here was written on a different
+            # filesystem; that is an environment mismatch, not a broken file.
             root = os.path.join(os.sep, p.strip(os.sep).split(os.sep)[0]) if p.startswith(os.sep) else ""
             if root and not os.path.isdir(root):
-                warn(f"photo path not resolvable from this environment "
-                     f"(no '{root}' here — check it on the host): {p}")
+                elsewhere.append(p)
             else:
                 err(f"photo missing on disk: {p}")
             continue
-        size = os.path.getsize(p)
+        size = os.path.getsize(real)
         if size > 10 * MB:
             err(f"photo over 10 MB (upload tool rejects it): {p} ({size // MB} MB)")
         elif size > 8 * MB:
             warn(f"photo over 8 MB (staging should have downscaled): {p}")
-        ext = os.path.splitext(p)[1].lower()
-        if ext not in ALLOWED_PHOTO_EXT:
-            err(f"photo format '{ext}' not upload-safe (convert to JPEG): {p}")
-        basenames.append(os.path.basename(p))
+    if elsewhere:
+        warn(f"{len(elsewhere)} photo path(s) not resolvable from this environment "
+             f"and not next to the action file (first: {elsewhere[0]}) — size "
+             f"not checked; validate on the machine that staged them")
     if basenames != sorted(basenames):
         warn(f"staged photo basenames are not in sorted order {basenames} — "
              f"display order may not match user intent")
@@ -477,12 +644,12 @@ def check_block_presence(fields, blocks):
 
 
 def check_condition_mirrored(fields, blocks):
-    """CONDITION_TEXT_DE must actually appear in each German description block.
+    """The condition sentence must appear in every description block of its
+    language. Tags, entities, whitespace and case are ignored (a block may
+    write "Condition: used …" for "Used …"); the words are not.
 
-    Guards against cross-item contamination: in the 2026-08-17 run the Noctua
-    action file's KA and Vinted blocks carried the *Echo Show's* condition
-    sentence verbatim, contradicting its own CONDITION_TEXT_DE, and nothing
-    caught it because the field was only presence-checked.
+    Guards against a paraphrase, a placeholder left in its place, and
+    cross-item contamination (a block carrying another item's sentence).
     """
     # KA is always German; eBay/Vinted carry the German sentence unless the
     # seller runs english-only, and the English sentence unless german-only.
@@ -497,11 +664,11 @@ def check_condition_mirrored(fields, blocks):
             body = blocks.get(block)
             if fields.get(f"{prefix}_APPLIES") != "yes" or body is None:
                 continue
-            if cond not in body:
-                warn(f"{block} does not contain {field} verbatim "
-                     f"('{cond[:60]}…') — the condition text must be mirrored "
-                     f"across platforms; a differing sentence here usually means "
-                     f"text from another item leaked in")
+            if fold(cond) not in fold(body):
+                err(f"{block} does not contain {field} verbatim "
+                    f"('{cond[:60]}…') — the condition text must be mirrored "
+                    f"across platforms; a differing sentence here usually means "
+                    f"a paraphrase or text from another item")
 
 
 def check_ebay_block(fields, blocks):
@@ -510,29 +677,30 @@ def check_ebay_block(fields, blocks):
         return
     if not body.lstrip().startswith("<p><strong>"):
         err("eBay description must start with <p><strong>[title]</strong></p>")
-    if bilingual() and "<hr>" not in body and "<hr/>" not in body and "<hr />" not in body:
-        err("eBay description missing <hr> between German and English blocks")
+    # One block per language: bilingual = German, <hr>, English; otherwise no <hr>.
+    blocks_found = len(re.split(r"<hr\b[^>]*>", body, flags=re.I))
+    if bilingual() and blocks_found != 2:
+        err(f"eBay description needs exactly one <hr> between the German and "
+            f"the English block (found {blocks_found - 1})")
+    elif not bilingual() and blocks_found != 1:
+        err(f"eBay description has an <hr> although languages is {lang()} — "
+            f"one block only")
+    if not disclaimers_on():
+        return
     flat = normalize(body)
-    mode = disclaimers_mode()
-    if mode == "off":
-        return
-    if mode == "unknown" and normalize(DISCLAIMER_DE_P1) not in flat \
-            and normalize(DISCLAIMER_EN_P1) not in flat:
-        warn("eBay description has no disclaimer — no seller config found to "
-             "confirm that's intended")
-        return
-    pairs = []
-    if wants_de():
-        pairs += [("German disclaimer ¶1", DISCLAIMER_DE_P1),
-                  ("German disclaimer ¶2", DISCLAIMER_DE_P2_EBAY)]
-    if wants_en():
-        pairs += [("English disclaimer ¶1", DISCLAIMER_EN_P1),
-                  ("English disclaimer ¶2", DISCLAIMER_EN_P2)]
-    if body.count("<small>") < 2:
-        err("eBay description must wrap the disclaimers in <small> tags")
-    for name, text in pairs:
-        if normalize(text) not in flat:
-            err(f"eBay description: {name} not verbatim")
+    wanted = (([("German", DISCLAIMER_DE_P1, DISCLAIMER_DE_P2_EBAY)] if wants_de() else [])
+              + ([("English", DISCLAIMER_EN_P1, DISCLAIMER_EN_P2)] if wants_en() else []))
+    for name, p1, p2 in wanted:
+        has_p1 = normalize(p1) in flat
+        if not has_p1:
+            err(f"eBay description: {name} disclaimer ¶1 not verbatim")
+        if normalize(p2) not in flat:
+            err(f"eBay description: {name} disclaimer ¶2 not verbatim")
+        # <small> must open right in front of the disclaimer; one <small> around
+        # both paragraphs and <small><p>… are as good as one per paragraph.
+        opening = r"\s+".join(re.escape(word) for word in p1.split()[:6])
+        if has_p1 and not re.search(r"<small>(?:\s|<[^>]+>)*" + opening, body):
+            err(f"eBay description must wrap the {name} disclaimer in <small> tags")
 
 
 def check_ka_block(fields, blocks):
@@ -549,27 +717,26 @@ def check_ka_block(fields, blocks):
     if re.search(r"<[a-zA-Z]+[^>]*>", body):
         err("KA description contains HTML tags (must be plain text)")
     flat = normalize(body)
-    mode = disclaimers_mode()
-    if mode == "on" or (mode == "unknown" and normalize(DISCLAIMER_DE_P1) in flat):
+    if disclaimers_on():
         if normalize(DISCLAIMER_DE_P1) not in flat:
             err("KA description: disclaimer ¶1 not verbatim")
         if normalize(DISCLAIMER_DE_P2_KA) not in flat:
             err("KA description: KA-specific Zwischenverkauf sentence not verbatim")
         if normalize(DISCLAIMER_DE_P2_EBAY) in flat and normalize(DISCLAIMER_DE_P2_KA) not in flat:
             err("KA description uses the eBay disclaimer variant instead of the KA one")
-    elif mode == "unknown":
-        warn("KA description has no disclaimer — no seller config found to "
-             "confirm that's intended")
     for english in ("Subject to prior sale", "This item is sold", "For sale:"):
         if english in body:
             err(f"KA description contains English text: '{english}'")
-    pickup = (CFG or {}).get("pickup_area")
-    if pickup and pickup not in body:
-        warn(f"KA description pickup line should name the configured "
-             f"pickup_area '{pickup}'")
+    # The pickup line names pickup_area, never another place. A shipped listing
+    # that offers no pickup at all ("Versand nach Vorkasse." only) is left alone.
+    pickup = CFG.get("pickup_area")
+    if pickup and pickup not in body and (
+            "Abholung in " in body or fields.get("SHIPPING_OFFERED") != "yes"):
+        err(f"KA description pickup line must name the configured pickup_area "
+            f"'{pickup}'")
     if "@" in body:
-        warn("KA description contains '@' — Kleinanzeigen rejects '@' on publish; "
-             "replace with 'bei' or '/' (e.g. '4K@60Hz' → '4K bei 60Hz')")
+        err("KA description contains '@' — Kleinanzeigen rejects '@' on publish; "
+            "replace with 'bei' or '/' (e.g. '4K@60Hz' → '4K bei 60Hz')")
 
 
 DISCLAIMER_DE_SHORT = "Die Ware wird unter Ausschluss jeglicher Gewährleistung verkauft."
@@ -584,8 +751,15 @@ def check_vinted_block(fields, blocks):
         err(f"Vinted description is {len(body)} chars (hard limit 2000)")
     if re.search(r"<[a-zA-Z]+[^>]*>", body):
         err("Vinted description contains HTML tags (must be plain text)")
-    if bilingual() and not re.search(r"^---$", body, re.M):
-        err("Vinted description missing '---' separator between DE and EN blocks")
+    # One block per language: bilingual = German, a '---' line, English;
+    # otherwise no separator.
+    blocks_found = len(re.split(r"^---[ \t]*$", body, flags=re.M))
+    if bilingual() and blocks_found != 2:
+        err(f"Vinted description needs exactly one '---' line between the DE "
+            f"and EN blocks (found {blocks_found - 1})")
+    elif not bilingual() and blocks_found != 1:
+        err(f"Vinted description has a '---' separator although languages is "
+            f"{lang()} — one block only")
     expected_title = fields.get("VINTED_TITLE", "NONE")
     if expected_title == "NONE":
         expected_title = fields.get("ITEM_TITLE", "")
@@ -593,18 +767,13 @@ def check_vinted_block(fields, blocks):
     if first_line != expected_title:
         err(f"Vinted description first line '{first_line}' != expected title "
             f"'{expected_title}'")
-    flat = normalize(body)
-    mode = disclaimers_mode()
-    if mode == "off":
+    if not disclaimers_on():
         return
+    flat = normalize(body)
     has_full_de = normalize(DISCLAIMER_DE_P1) in flat
     has_full_en = normalize(DISCLAIMER_EN_P1) in flat
     has_short_de = normalize(DISCLAIMER_DE_SHORT) in flat
     has_short_en = normalize(DISCLAIMER_EN_SHORT) in flat
-    if mode == "unknown" and not (has_full_de or has_short_de or has_full_en or has_short_en):
-        warn("Vinted description has no disclaimer — no seller config found to "
-             "confirm that's intended")
-        return
     if wants_de():
         if has_full_de:
             if normalize(DISCLAIMER_DE_P2_EBAY) not in flat:
@@ -634,28 +803,41 @@ def check_js_safety(blocks):
             err(f"{name} contains '${{' — breaks the listers' JS injection")
 
 
-PLATFORM_FIELDS = {"ebay": "EBAY_APPLIES", "kleinanzeigen": "KA_APPLIES",
-                   "vinted": "VINTED_APPLIES"}
+def check_text(fields, blocks):
+    """Text defects that reach the buyer or derail a lister: a wrong EAN, German
+    typed without umlauts, a placeholder that was never filled in."""
+    ean = fields.get("EBAY_CATALOG_EAN", "NONE")
+    if ean not in ("NONE", ""):
+        digits = [int(c) for c in ean] if re.fullmatch(r"[0-9]{8}|[0-9]{12,14}", ean) else []
+        weighted = sum(d * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(digits[:-1])))
+        if not digits or (10 - weighted % 10) % 10 != digits[-1]:
+            err(f"EBAY_CATALOG_EAN '{ean}' is not a valid EAN/GTIN (8, 12, 13 or "
+                f"14 digits with a correct check digit) — write NONE when unsure")
+    texts = {key: fields.get(key, "") for key in (
+        "ITEM_TITLE", "KA_TITLE", "VINTED_TITLE", "CONDITION_TEXT_DE", "ZUSTANDSBESCHREIBUNG_DE")}
+    texts.update(blocks)
+    for name, text in texts.items():
+        hits = sorted({m.group(0) for m in TRANSLITERATED.finditer(re.sub(r"https?://\S+", "", text))})
+        if hits:
+            err(f"{name} has German written without umlauts {hits[:4]} — write ä/ö/ü/ß")
+    for name, body in blocks.items():
+        m = PLACEHOLDER.search(body)
+        if m:
+            err(f"{name} contains an unreplaced placeholder '{m.group(0)}'")
 
 
 def check_platforms(fields):
     """A platform the seller did not configure must never be listed."""
-    if CFG is None or not CFG.get("platforms"):
+    configured = CFG.get("platforms")  # a list after lint_config; absent = all three
+    if not configured:
         return
-    configured = {p.strip() for p in str(CFG["platforms"]).split(",")}
-    unknown = configured - set(PLATFORM_FIELDS)
-    if unknown:
-        warn(f"seller config platforms {sorted(unknown)} are not known "
-             f"({sorted(PLATFORM_FIELDS)})")
     for platform, field in PLATFORM_FIELDS.items():
         if platform not in configured and fields.get(field) == "yes":
             err(f"{field}=yes but '{platform}' is not in the seller config's "
-                f"platforms ({CFG['platforms']}) — run /listing-setup to add it")
+                f"platforms ({', '.join(configured)}) — run /listing-setup to add it")
 
 
 def check_location(fields):
-    if CFG is None:
-        return
     allowed = {CFG.get("location"), CFG.get("location_zip")} - {None}
     if allowed and fields.get("LOCATION") not in allowed:
         warn(f"LOCATION '{fields.get('LOCATION')}' is not the configured "
@@ -670,35 +852,48 @@ def main():
     path = sys.argv[1]
     try:
         raw, fields, blocks = parse(path)
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print(f"cannot read {path}: {e}")
         sys.exit(2)
     try:
         CFG = load_config(path, sys.argv[2] if len(sys.argv) == 3 else None)
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print(f"cannot read seller config: {e}")
         sys.exit(2)
+    except ConfigError as e:
+        print(f"seller config not usable — {e}")
+        sys.exit(2)
     if CFG is None:
-        warn(f"no seller config ({CONFIG_BASENAME}) found — seller-specific "
-             f"checks degraded to warnings; run /listing-setup")
-    else:
-        print(f"seller config: {CFG['_path']}")
+        # Nothing seller-specific can be checked, so nothing is: one error.
+        print(f"ERROR no seller config ({CONFIG_BASENAME}) found above the action "
+              f"file — pass its path as the second argument: python3 "
+              f"validate_action_file.py <action-file.md> <seller-config.md> "
+              f"(no config yet: run /listing-setup)")
+        print(f"\n{path}: 1 error(s), 0 warning(s)")
+        sys.exit(1)
+    print(f"seller config: {CFG['_path']}")
+    defaulted = apply_defaults(fields)
+    if defaulted:
+        print("NOTE  not in this file, default used: "
+              + ", ".join(f"{key}={fields[key]}" for key in defaulted))
     if "LISTING ACTION FILE v1" not in raw:
         warn("file lacks 'LISTING ACTION FILE v1' marker")
 
     check_fields(fields)
+    check_none_follows_platform(fields)
     check_plugin_version(fields)
     check_titles(fields)
     check_ebay_condition(fields)
     check_prices(fields)
     check_shipping(fields)
     check_vinted_fields(fields)
-    check_photos(fields)
+    check_photos(fields, os.path.dirname(os.path.abspath(path)))
     check_block_presence(fields, blocks)
     check_ebay_block(fields, blocks)
     check_ka_block(fields, blocks)
     check_vinted_block(fields, blocks)
     check_js_safety(blocks)
+    check_text(fields, blocks)
     check_location(fields)
     check_platforms(fields)
 
@@ -711,4 +906,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:  # a bug here must not read as "the action file has errors"
+        print(f"validator could not run: {type(e).__name__}: {e}")
+        sys.exit(2)

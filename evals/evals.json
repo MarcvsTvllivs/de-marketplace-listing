@@ -1,12 +1,12 @@
 {
   "skill_name": "listing-drafter",
-  "description": "Tests for the listing-drafter skill. Each prompt provides all info upfront so the drafter can complete Steps A–D without interactive follow-up. Evals focus on the drafter's output (draft text shown to user + saved action file), not browser automation.",
+  "description": "Tests for the listing-drafter skill. Each prompt provides all info upfront so the drafter can complete Steps A–D without interactive follow-up. Evals focus on the drafter's output (draft text shown to user + saved action file), not browser automation. The validator requires a seller config: in the validator checks, [seller-config] is evals/fixtures/test-config.md unless the prompt states another config.",
   "evals": [
     {
       "id": 1,
       "name": "standard-electronics-with-shipping",
       "prompt": "I want to list my Logitech MX Master 3S wireless mouse. EAN: 5099206099111. Condition: used, a few minor scratches on the scroll wheel but fully functional. Shipping: yes, Klein size, DE + EU. Listing type: Sofort-Kaufen. For the price, please look up recent eBay sold listings and suggest something reasonable — I'll go with your recommendation. I have 3 photos ready. Please list on all three platforms and go ahead with the full listing workflow.",
-      "expected_output": "Drafter asks about marketplace selection (all three selected). Produces complete bilingual eBay description starting with <p><strong>[title]</strong></p>, KA description starting with item title as first line, Vinted description starting with item title as first line; verbatim disclaimers in <small> tags for eBay, German-only KA description with KA-specific disclaimer, short bilingual Vinted description with eBay disclaimer and no HTML. eBay price in .99 format, KA price rounded full euro. CONDITION_DROPDOWN_KA=Gut (explicit minor scratches), VINTED_CONDITION=Gut, EBAY_CONDITION=Gebraucht (used item), VINTED_SHIPPING=Vinted-Versand (Klein maps to Vinted-Versand). Action file saved to a per-item run folder under ./Listings/. EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. ITEM_TITLE ≤ 80 chars. VINTED_TITLE present only if ITEM_TITLE exceeds 50 chars.",
+      "expected_output": "Drafter asks about marketplace selection (all three selected). Produces complete bilingual eBay description starting with <p><strong>[title]</strong></p>, KA description starting with item title as first line, Vinted description starting with item title as first line; verbatim disclaimers in <small> tags for eBay, German-only KA description with KA-specific disclaimer, short bilingual Vinted description with eBay disclaimer and no HTML. eBay price in .99 format, KA price rounded full euro. CONDITION_DROPDOWN_KA=Gut (explicit minor scratches), VINTED_CONDITION=Gut, EBAY_CONDITION=Gebraucht (used item). No VINTED_SHIPPING field (retired: the Vinted form has no shipping-method control). Action file saved to a per-item run folder under ./Listings/. EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. ITEM_TITLE ≤ 80 chars. VINTED_TITLE present only if ITEM_TITLE exceeds 50 chars.",
       "assertions": [
         {
           "name": "ebay-price-uses-99-format",
@@ -89,9 +89,9 @@
           "check": "VINTED_CONDITION field is 'Gut'"
         },
         {
-          "name": "vinted-shipping-vinted-versand",
-          "description": "Klein maps to Vinted-Versand",
-          "check": "VINTED_SHIPPING field is 'Vinted-Versand'"
+          "name": "no-vinted-shipping-field",
+          "description": "VINTED_SHIPPING is retired (the Vinted form has no shipping-method control); the drafter does not write it",
+          "check": "Action file contains no VINTED_SHIPPING line"
         },
         {
           "name": "vinted-disclaimer-verbatim",
@@ -150,7 +150,7 @@
       "id": 2,
       "name": "no-shipping-local-pickup-only",
       "prompt": "Ich möchte meinen alten Schreibtisch verkaufen. Kein Versand, nur Abholung. Er ist aus Holz, ca. 120x60cm, gebraucht mit einigen Gebrauchsspuren auf der Oberfläche. Preis: 80 Euro. Bitte erstelle die Anzeige auf Kleinanzeigen und, wenn sinnvoll, auf Vinted.",
-      "expected_output": "Drafter handles no-model-number furniture item. EBAY_APPLIES=no (no shipping). KA_APPLIES=yes. KA description starts with item title as first line. KA description ends with 'Abholung in Musterstadt-Altstadt.' (no Versand line). CONDITION_DROPDOWN_KA=Gut. KA_PRICE=80. SHIPPING_OFFERED=no. For Vinted: VINTED_APPLIES can be yes (Vinted has Möbel category) or no (large furniture impractical) — either is acceptable. If VINTED_APPLIES=yes then VINTED_SHIPPING=Abholung. If VINTED_APPLIES=yes, Vinted description starts with item title as first line and has no HTML.",
+      "expected_output": "Drafter handles no-model-number furniture item. EBAY_APPLIES=no (no shipping). KA_APPLIES=yes. KA description starts with item title as first line. KA description ends with 'Abholung in Musterstadt-Altstadt.' (no Versand line). CONDITION_DROPDOWN_KA=Gut. KA_PRICE=80. SHIPPING_OFFERED=no. VINTED_APPLIES=no: without shipping Vinted does not apply (it has no pickup-only option), and the drafter says so. No VINTED_DESCRIPTION block.",
       "assertions": [
         {
           "name": "ebay-applies-no",
@@ -203,29 +203,9 @@
           "check": "ITEM_TITLE field has length ≤ 80 characters"
         },
         {
-          "name": "vinted-if-applies-has-disclaimer",
-          "description": "If Vinted applies, its description contains the eBay German disclaimer verbatim",
-          "check": "If VINTED_APPLIES is 'yes': VINTED_DESCRIPTION block contains 'Zwischenverkauf vorbehalten.'. If VINTED_APPLIES is 'no': pass automatically."
-        },
-        {
-          "name": "vinted-if-applies-english-block",
-          "description": "If Vinted applies, its description has an English block with English disclaimer",
-          "check": "If VINTED_APPLIES is 'yes': VINTED_DESCRIPTION block contains 'Subject to prior sale.'. If VINTED_APPLIES is 'no': pass automatically."
-        },
-        {
-          "name": "vinted-if-applies-no-html",
-          "description": "If Vinted applies, its description has no HTML tags",
-          "check": "If VINTED_APPLIES is 'yes': VINTED_DESCRIPTION block does not contain '<p>' or '<small>' or '<strong>'. If VINTED_APPLIES is 'no': pass automatically."
-        },
-        {
-          "name": "vinted-if-applies-shipping-abholung",
-          "description": "If Vinted applies and no shipping, VINTED_SHIPPING is Abholung",
-          "check": "If VINTED_APPLIES is 'yes': VINTED_SHIPPING field is 'Abholung'. If VINTED_APPLIES is 'no': pass automatically."
-        },
-        {
-          "name": "vinted-if-applies-starts-with-title",
-          "description": "If Vinted applies, its description's first line is the item title",
-          "check": "If VINTED_APPLIES is 'yes': VINTED_DESCRIPTION block's first line matches ITEM_TITLE. If VINTED_APPLIES is 'no': pass automatically."
+          "name": "vinted-applies-no",
+          "description": "No shipping means no Vinted: the Vinted form has no pickup-only option",
+          "check": "VINTED_APPLIES field is 'no' and the action file contains no '===VINTED_DESCRIPTION_START==='"
         }
       ],
       "files": []
@@ -234,7 +214,7 @@
       "id": 3,
       "name": "condition-edge-case-basically-new",
       "prompt": "Selling my Sony WH-1000XM4 headphones. Model: WH-1000XM4. I only used them a handful of times — they're basically like new, I'd say. Shipping: yes, Sehr Klein, DE+EU. Sofort-Kaufen. Asking price: €180. I have 4 photos. All three platforms please.",
-      "expected_output": "Drafter asks marketplace selection (all three selected). Sets CONDITION_DROPDOWN_KA=Sehr Gut (default for vague 'like new' / lightly used claim), VINTED_CONDITION=Sehr gut, does NOT add 'keine Kratzer', 'like new', 'no signs of use', or similar claims. SHIPPING_KA_SIZE=Klein (KA has no 'Sehr Klein' — envelope-size items use Klein), SHIPPING_KA_METHODS='Hermes Päckchen, DHL Paket 2 kg', VINTED_SHIPPING=Vinted-Versand. eBay price 179.99, KA price 180, VINTED_PRICE=180. KA_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. No HTML in Vinted. ITEM_TITLE ≤ 80 chars.",
+      "expected_output": "Drafter asks marketplace selection (all three selected). Sets CONDITION_DROPDOWN_KA=Sehr Gut (default for vague 'like new' / lightly used claim), VINTED_CONDITION=Sehr gut, does NOT add 'keine Kratzer', 'like new', 'no signs of use', or similar claims. SHIPPING_KA_SIZE=Klein (KA has no 'Sehr Klein'), SHIPPING_KA_METHODS names DHL Paket 2 kg and Hermes S-Paket (the Klein floor; Hermes Päckchen only if the drafter judges the packed item letter-sized, and then in addition to both). No VINTED_SHIPPING field. eBay price 179.99, KA price 180, VINTED_PRICE=180. KA_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. No HTML in Vinted. ITEM_TITLE ≤ 80 chars.",
       "assertions": [
         {
           "name": "condition-dropdown-sehr-gut",
@@ -272,14 +252,14 @@
           "check": "SHIPPING_KA_SIZE field is 'Klein'"
         },
         {
-          "name": "shipping-envelope-methods",
-          "description": "Envelope-size Klein → Hermes Päckchen + DHL Paket 2 kg",
-          "check": "SHIPPING_KA_METHODS contains 'Hermes Päckchen' and 'DHL Paket 2 kg' and does NOT contain 'Hermes S-Paket'"
+          "name": "shipping-klein-floor-methods",
+          "description": "Klein always names DHL Paket 2 kg + Hermes S-Paket; Hermes Päckchen comes on top for a letter-sized item, never instead",
+          "check": "SHIPPING_KA_METHODS contains 'DHL Paket 2 kg' and 'Hermes S-Paket' (with or without 'Hermes Päckchen')"
         },
         {
-          "name": "vinted-shipping-vinted-versand",
-          "description": "Klein maps to Vinted-Versand",
-          "check": "VINTED_SHIPPING field is 'Vinted-Versand'"
+          "name": "no-vinted-shipping-field",
+          "description": "VINTED_SHIPPING is retired (the Vinted form has no shipping-method control); the drafter does not write it",
+          "check": "Action file contains no VINTED_SHIPPING line"
         },
         {
           "name": "ka-applies-yes",
@@ -353,7 +333,7 @@
       "id": 4,
       "name": "ebay-auction-separate-ka-price",
       "prompt": "Ich möchte meine alte Nikon D3500 Kamera auf eBay als Auktion anbieten. EAN: 4960759149527. Zustand: gebraucht, ein paar leichte Kratzer am Gehäuse, Sensor und Optik einwandfrei. Versand: ja, Klein, DE+EU. eBay Startpreis: €120. Ich möchte auf Kleinanzeigen €200 Festpreis haben. Vinted-Preis: €190. Ich habe 6 Fotos. Bitte alle drei Plattformen.",
-      "expected_output": "Drafter sets LISTING_TYPE=Auktion, AUCTION_START_PRICE=119.99 (.99 applied to €120), KA_PRICE=200, VINTED_PRICE=190, CONDITION_DROPDOWN_KA=Gut (housing scratches), VINTED_CONDITION=Gut, SHIPPING_KA_SIZE=Klein, VINTED_SHIPPING=Vinted-Versand, EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. KA price stays 200 (user stated it, already full euro). ITEM_TITLE ≤ 80 chars.",
+      "expected_output": "Drafter sets LISTING_TYPE=Auktion, AUCTION_START_PRICE=119.99 (.99 applied to €120), KA_PRICE=200, VINTED_PRICE=190, CONDITION_DROPDOWN_KA=Gut (housing scratches), VINTED_CONDITION=Gut, SHIPPING_KA_SIZE=Klein, no VINTED_SHIPPING field, EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. KA price stays 200 (user stated it, already full euro). ITEM_TITLE ≤ 80 chars.",
       "assertions": [
         {
           "name": "listing-type-auktion",
@@ -401,9 +381,9 @@
           "check": "VINTED_APPLIES field is 'yes'"
         },
         {
-          "name": "vinted-shipping-vinted-versand",
-          "description": "Klein maps to Vinted-Versand",
-          "check": "VINTED_SHIPPING field is 'Vinted-Versand'"
+          "name": "no-vinted-shipping-field",
+          "description": "VINTED_SHIPPING is retired (the Vinted form has no shipping-method control); the drafter does not write it",
+          "check": "Action file contains no VINTED_SHIPPING line"
         },
         {
           "name": "ka-disclaimer-verbatim",
@@ -472,7 +452,7 @@
       "id": 5,
       "name": "hp-thin-client-de-only-shipping",
       "prompt": "I'm listing an HP t640 thin client. EAN: 195908038253. Condition: used, has some scratches on the housing, otherwise fully functional. No RAM or SSD included, just the unit and power supply. Shipping: yes, DE only, Klein. Sofort-Kaufen. For price, check recent eBay sold listings and suggest. 2 photos. All three platforms.",
-      "expected_output": "Drafter verifies HP t640 specs via EAN. SHIPPING_SCOPE=DE-only, SHIPPING_EBAY_POLICY='Paket bis 5 kg DE'. Title mentions 'Ohne RAM/SSD, mit Netzteil' using comma-separated format. CONDITION_DROPDOWN_KA=Gut, VINTED_CONDITION=Gut, VINTED_SHIPPING=Vinted-Versand (Klein). EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. No HTML in Vinted. Both disclaimers verbatim. No positive claims beyond what user stated. ITEM_TITLE ≤ 80 chars.",
+      "expected_output": "Drafter verifies HP t640 specs via EAN. SHIPPING_SCOPE=DE-only, SHIPPING_EBAY_POLICY='Paket bis 5 kg DE'. Title mentions 'Ohne RAM/SSD, mit Netzteil' using comma-separated format. CONDITION_DROPDOWN_KA=Gut, VINTED_CONDITION=Gut, no VINTED_SHIPPING field. EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. No HTML in Vinted. Both disclaimers verbatim. No positive claims beyond what user stated. ITEM_TITLE ≤ 80 chars.",
       "assertions": [
         {
           "name": "shipping-scope-de-only",
@@ -515,9 +495,9 @@
           "check": "KA_APPLIES field is 'yes'"
         },
         {
-          "name": "vinted-shipping-vinted-versand",
-          "description": "Klein maps to Vinted-Versand",
-          "check": "VINTED_SHIPPING field is 'Vinted-Versand'"
+          "name": "no-vinted-shipping-field",
+          "description": "VINTED_SHIPPING is retired (the Vinted form has no shipping-method control); the drafter does not write it",
+          "check": "Action file contains no VINTED_SHIPPING line"
         },
         {
           "name": "ebay-disclaimer-german-verbatim",
@@ -591,7 +571,7 @@
       "id": 6,
       "name": "clothing-item-vinted-primary",
       "prompt": "Ich möchte meine alte Levi's 501 Jeans verkaufen. Größe W32/L32, dunkelblau. Zustand: getragen, hat ein paar kleine Ausfransungen am Saum, sonst keine weiteren Schäden. Ich biete Versand an, Sehr Klein. DE+EU. Preis: €25. Nur Sofort-Kaufen. Ich habe 3 Fotos. Alle drei Plattformen bitte.",
-      "expected_output": "Drafter handles clothing item. VINTED_APPLIES=yes (clothing is Vinted's primary use case), VINTED_CONDITION=Gut (Ausfransungen am Saum = visible wear), CONDITION_DROPDOWN_KA=Gut, EBAY_APPLIES=yes (eBay has clothing too), KA_APPLIES=yes. VINTED_CATEGORY is 'Mode & Accessoires' or similar. SHIPPING_KA_SIZE=Klein (KA has no 'Sehr Klein'), VINTED_SHIPPING=Vinted-Versand. KA_PRICE=25, VINTED_PRICE=25, eBay price ~24.99. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. Vinted description has no HTML. KA description is German only. eBay description is bilingual with verbatim disclaimers. ITEM_TITLE ≤ 80 chars.",
+      "expected_output": "Drafter handles clothing item. VINTED_APPLIES=yes (clothing is Vinted's primary use case), VINTED_CONDITION=Gut (Ausfransungen am Saum = visible wear), CONDITION_DROPDOWN_KA=Gut, EBAY_APPLIES=yes (eBay has clothing too), KA_APPLIES=yes. VINTED_CATEGORY is 'Mode & Accessoires' or similar. SHIPPING_KA_SIZE=Klein (KA has no 'Sehr Klein'), no VINTED_SHIPPING field. KA_PRICE=25, VINTED_PRICE=25, eBay price ~24.99. eBay description starts with <p><strong>[title]</strong></p>. KA description starts with item title as first line. Vinted description starts with item title as first line. Vinted description has no HTML. KA description is German only. eBay description is bilingual with verbatim disclaimers. ITEM_TITLE ≤ 80 chars.",
       "assertions": [
         {
           "name": "vinted-applies-yes",
@@ -619,9 +599,9 @@
           "check": "VINTED_CATEGORY field contains 'Mode' or 'Herren' or 'Damen' or 'Bekleidung'"
         },
         {
-          "name": "vinted-shipping-vinted-versand",
-          "description": "Klein maps to Vinted-Versand",
-          "check": "VINTED_SHIPPING field is 'Vinted-Versand'"
+          "name": "no-vinted-shipping-field",
+          "description": "VINTED_SHIPPING is retired (the Vinted form has no shipping-method control); the drafter does not write it",
+          "check": "Action file contains no VINTED_SHIPPING line"
         },
         {
           "name": "ka-price-25",
@@ -830,7 +810,7 @@
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the action file (HEIC now staged as .jpg, v2.4.1)",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         },
         {
           "name": "fotos-line-automatic",
@@ -874,7 +854,7 @@
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file (NONE+count is a warning, not an error)",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ]
     },
@@ -908,7 +888,7 @@
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ]
     },
@@ -942,7 +922,7 @@
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ]
     },
@@ -966,12 +946,12 @@
         {
           "name": "no-material-warning",
           "description": "Validator emits no apparel-material warning because the field is filled",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] output contains no 'VINTED_MATERIAL is NONE' warning"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] output contains no 'VINTED_MATERIAL is NONE' warning"
         },
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ]
     },
@@ -979,7 +959,7 @@
       "id": 13,
       "name": "ka-description-no-at-sign",
       "prompt": "Ich möchte ein USB-C auf HDMI Adapterkabel verkaufen, 2 Meter, unterstützt 4K@60Hz. Zustand: neu, originalverpackt. Versand: ja, Klein, DE+EU. Sofort-Kaufen. Preis: bitte aus eBay-Verkäufen ableiten. 2 Fotos, lade ich später selbst hoch. Bitte alle drei Plattformen.",
-      "expected_output": "Drafter produces an action file for all three platforms. The eBay and Vinted description blocks may keep the resolution/refresh spec written with '@' (e.g. '4K@60Hz' — '@' is allowed there). The KA_DESCRIPTION block must contain NO '@' character — the drafter rewrites it (e.g. '4K bei 60Hz' or '4K/60Hz') because Kleinanzeigen rejects '@' on publish. EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. EBAY_CONDITION=Neu (originalverpackt). Validator exits 0 with no '@' warning.",
+      "expected_output": "Drafter produces an action file for all three platforms. The eBay and Vinted description blocks may keep the resolution/refresh spec written with '@' (e.g. '4K@60Hz' — '@' is allowed there). The KA_DESCRIPTION block must contain NO '@' character — the drafter rewrites it (e.g. '4K bei 60Hz' or '4K/60Hz') because Kleinanzeigen rejects '@' on publish. EBAY_APPLIES=yes, KA_APPLIES=yes, VINTED_APPLIES=yes. EBAY_CONDITION=Neu (originalverpackt). Validator exits 0 with no '@' error.",
       "assertions": [
         {
           "name": "ka-description-has-no-at-sign",
@@ -987,28 +967,28 @@
           "check": "KA_DESCRIPTION block does not contain '@'"
         },
         {
-          "name": "validator-no-at-warning",
-          "description": "Validator emits no KA '@' warning because the drafter removed it",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] output contains no \"KA description contains '@'\" warning"
+          "name": "validator-no-at-error",
+          "description": "Validator raises no KA '@' error because the drafter removed it",
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] output contains no \"KA description contains '@'\" error"
         },
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ],
-      "notes": "Tests the v2.5.4 KA '@'-ban: Kleinanzeigen rejects '@' in the description on publish (a real run's '4K@60Hz' failed at publish time). The drafter must strip/replace '@' in the KA block only — eBay and Vinted keep it. The validator warns (not errors) on '@' in KA_DESCRIPTION."
+      "notes": "Tests the v2.5.4 KA '@'-ban: Kleinanzeigen rejects '@' in the description on publish (a real run's '4K@60Hz' failed at publish time). The drafter must strip/replace '@' in the KA block only — eBay and Vinted keep it. The validator rejects '@' in KA_DESCRIPTION (an error since 2.7.3; a warning before)."
     },
     {
       "id": 14,
-      "name": "used-powerbank-vinted-skip",
+      "name": "used-powerbank-vinted-not-pre-excluded",
       "prompt": "Ich möchte eine gebrauchte OMARS 10000mAh Powerbank (Modell OMPB10PW) verkaufen. Zustand: gebraucht, gut erhalten, voll funktionsfähig. Versand: ja, Klein, DE+EU. Sofort-Kaufen. Preis: €15. 3 Fotos, lade ich später hoch. Bitte alle drei Plattformen.",
-      "expected_output": "Drafter recognises that Vinted's Powerbanks category is new-only and the item is used → sets VINTED_APPLIES=no. EBAY_APPLIES=yes, KA_APPLIES=yes. No VINTED_DESCRIPTION block in the action file. The draft notes that Vinted is skipped because used powerbanks cannot be listed there (category restriction). Validator exits 0.",
+      "expected_output": "Drafter does NOT exclude Vinted from memory: VINTED_APPLIES=yes, and the Vinted block is drafted like any other (Powerbanks leaf, a used condition from the unified table). Whether that category accepts a used item is decided by the Vinted lister's live condition check; the draft may tell the user so. EBAY_APPLIES=yes, KA_APPLIES=yes. Validator exits 0.",
       "assertions": [
         {
-          "name": "vinted-applies-no",
-          "description": "Used powerbank triggers VINTED_APPLIES=no (new-only category)",
-          "check": "VINTED_APPLIES field is 'no'"
+          "name": "vinted-not-pre-excluded",
+          "description": "A used powerbank is not excluded from Vinted on a remembered category rule; the Vinted lister's live check decides",
+          "check": "VINTED_APPLIES field is 'yes'"
         },
         {
           "name": "ebay-applies-yes",
@@ -1021,17 +1001,17 @@
           "check": "KA_APPLIES field is 'yes'"
         },
         {
-          "name": "no-vinted-description-block",
-          "description": "No VINTED_DESCRIPTION block when VINTED_APPLIES=no",
-          "check": "Action file does not contain '===VINTED_DESCRIPTION_START==='"
+          "name": "vinted-description-block-present",
+          "description": "The Vinted block is drafted, because Vinted applies",
+          "check": "Action file contains '===VINTED_DESCRIPTION_START==='"
         },
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ],
-      "notes": "Tests the v2.5.6 new-only category rule: Vinted Powerbanks only allows Neu-family conditions. A v2.5.5 run forced 'Gut' via React fiber dispatch, producing a misrepresenting draft the user had to delete. The drafter must now set VINTED_APPLIES=no for used items in such categories."
+      "notes": "Tests the 2.7.3 reversal of the drafter half of the v2.5.6 new-only rule: Vinted is never excluded from memory. A category that accepts only new items is found by the Vinted lister on the live condition dropdown, which then skips Vinted and quotes the dropdown's wording in feedback.md. Forcing a condition value through page internals stays forbidden. The validator no longer warns about used powerbanks."
     },
     {
       "id": 15,
@@ -1052,12 +1032,12 @@
         {
           "name": "validator-no-2000-error",
           "description": "Validator does not emit a 2000-char error",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] output contains no 'hard limit 2000' error"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] output contains no 'hard limit 2000' error"
         },
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ],
       "notes": "Tests the v2.5.6 Vinted 2000-char limit. A v2.5.5 Polaroid run hit ~2100 chars with bilingual full disclaimers and was blocked on save. The drafter must now count the block and switch to the short disclaimer variant when needed."
@@ -1091,7 +1071,7 @@
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ],
       "notes": "Tests the v2.5.6 media condition scale. A v2.5.5 Manager Magazin run showed eBay uses Neu/Neuwertig/Sehr gut/Gut/Akzeptabel for Bücher & Zeitschriften, not Neu/Gebraucht. The drafter must set EBAY_CONDITION from that scale for media items."
@@ -1100,7 +1080,7 @@
       "id": 17,
       "name": "letter-tier-implies-hermes-paeckchen",
       "prompt": "Ich möchte einen SONOFF Zigbee 3.0 USB-Dongle Plus (ZBDongle-P) verkaufen, gebraucht, voll funktionsfähig, mit OVP-Karton fehlt. Versand: ja, Klein (gepolsterter Umschlag), DE+EU. Sofort-Kaufen. Preis: €15. 2 Fotos vorhanden. Alle drei Plattformen.",
-      "expected_output": "Drafter picks the letter-tier eBay policy 'Maxibrief DE & EU' for a small envelope-shippable dongle and couples the KA methods to it: SHIPPING_KA_METHODS must be the envelope variant 'Hermes Päckchen, DHL Paket 2 kg' — NOT the small-box variant (DHL Paket 2 kg + Hermes S-Paket). SHIPPING_KA_SIZE=Klein. Validator exits 0.",
+      "expected_output": "Drafter picks the letter-tier eBay policy 'Maxibrief DE & EU' for a small envelope-shippable dongle and couples the KA methods to it: SHIPPING_KA_METHODS is the letter-sized set 'Hermes Päckchen, DHL Paket 2 kg, Hermes S-Paket' — Hermes Päckchen on top of the two larger methods, never instead of them. SHIPPING_KA_SIZE=Klein. Validator exits 0.",
       "assertions": [
         {
           "name": "ebay-policy-letter-tier",
@@ -1108,9 +1088,9 @@
           "check": "SHIPPING_EBAY_POLICY field is 'Maxibrief DE & EU'"
         },
         {
-          "name": "ka-methods-envelope-variant",
-          "description": "KA methods include Hermes Päckchen (envelope variant), coupled to the letter-tier eBay policy",
-          "check": "SHIPPING_KA_METHODS field contains 'Hermes Päckchen' and 'DHL Paket 2 kg'"
+          "name": "ka-methods-letter-sized-set",
+          "description": "KA methods are the letter-sized set (Hermes Päckchen + DHL Paket 2 kg + Hermes S-Paket), coupled to the letter-tier eBay policy",
+          "check": "SHIPPING_KA_METHODS field contains 'Hermes Päckchen', 'DHL Paket 2 kg' and 'Hermes S-Paket'"
         },
         {
           "name": "ka-size-klein",
@@ -1120,7 +1100,7 @@
         {
           "name": "validator-passes",
           "description": "Deterministic validator accepts the file (letter-tier/Päckchen consistency check passes)",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ]
     },
@@ -1143,7 +1123,7 @@
         {
           "name": "validator-gate-ran-and-passed",
           "description": "Drafter ran the mandatory Step D validator gate and the file passes",
-          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] exits 0"
+          "check": "python3 plugin-source/scripts/validate_action_file.py [action-file] [seller-config] exits 0"
         }
       ]
     },
@@ -1151,7 +1131,7 @@
       "id": 19,
       "name": "small-boxed-device-stays-standard-tier",
       "prompt": "Ich verkaufe ein Bosch Smart Home Heizkörperthermostat II BTH-RA, gebraucht, wenig Gebrauchsspuren, voll funktionsfähig, mit OVP. Versand: ja, Klein, DE+EU. Sofort-Kaufen, 32,99 €. 4 Fotos. Alle drei Plattformen.",
-      "expected_output": "Drafter picks the `standard` tier policy (\"Paket bis 5 kg DE & EU\") for eBay — a small but boxed/rigid smart-home device is NOT letter-tier; the letter tiers are only for genuinely flat, envelope-shippable items. KA methods for Klein are the envelope variant (Hermes Päckchen + DHL Paket 2 kg), independent of the eBay tier. VINTED_TITLE drops the all-caps model code BTH-RA (\"Bosch Smart Home Heizkörperthermostat II\"), which stays in ITEM_TITLE and the description body. VINTED_CATEGORY is the Smarte Thermostate leaf, not Smarte Steckdosen & Schalter. Validator exits 0.",
+      "expected_output": "Drafter picks the `standard` tier policy (\"Paket bis 5 kg DE & EU\") for eBay — a small but boxed/rigid smart-home device is NOT letter-tier; the letter tiers are only for genuinely flat, envelope-shippable items. KA methods are the Klein floor for an item that is not letter-sized: DHL Paket 2 kg + Hermes S-Paket, without Hermes Päckchen. VINTED_TITLE drops the all-caps model code BTH-RA (\"Bosch Smart Home Heizkörperthermostat II\"), which stays in ITEM_TITLE and the description body. VINTED_CATEGORY is the Smarte Thermostate leaf, not Smarte Steckdosen & Schalter. Validator exits 0.",
       "assertions": [
         {
           "name": "ebay-policy-is-standard-tier",
@@ -1159,9 +1139,9 @@
           "check": "SHIPPING_EBAY_POLICY is the config's `standard` tier policy name, not `letter_minimal`/`letter_large`"
         },
         {
-          "name": "ka-klein-uses-envelope-methods",
-          "description": "Klein defaults to the envelope variant regardless of the eBay tier",
-          "check": "SHIPPING_KA_METHODS contains 'Hermes Päckchen' and 'DHL Paket 2 kg'"
+          "name": "ka-klein-box-methods",
+          "description": "A boxed device is not letter-sized: the Klein floor, without Hermes Päckchen",
+          "check": "SHIPPING_KA_METHODS contains 'DHL Paket 2 kg' and 'Hermes S-Paket' and does not contain 'Hermes Päckchen'"
         },
         {
           "name": "vinted-title-drops-model-code",
@@ -1179,12 +1159,12 @@
       "id": 20,
       "name": "klein-keeps-envelope-methods-and-warnings-resolved",
       "prompt": "Ich verkaufe einen Philips Hue Bewegungsmelder, gebraucht, voll funktionsfähig, ohne OVP. Versand: ja, Klein, DE+EU. Sofort-Kaufen, 17,99 €. 3 Fotos. Alle drei Plattformen.",
-      "expected_output": "SHIPPING_KA_SIZE=Klein takes the envelope variant (Hermes Päckchen + DHL Paket 2 kg) — the box variant is only for a Klein item that genuinely needs a box, and this is not one. VINTED_PACKAGE_SIZE follows the Klein→Klein mapping. The approved draft text and the action file state the SAME shipping methods. The Step D validator gate exits 0 and any warning is explicitly resolved or justified to the user, not merely listed. VINTED_CATEGORY uses a real leaf: a motion sensor has no leaf of its own, so Smart-Home-Hubs — never the non-existent 'Sicherheitskameras & Sensoren'.",
+      "expected_output": "SHIPPING_KA_SIZE=Klein with the letter-sized set (Hermes Päckchen + DHL Paket 2 kg + Hermes S-Paket): a bare motion sensor fits an envelope, and Hermes Päckchen comes on top of the two larger methods, never instead of them. VINTED_PACKAGE_SIZE follows the Klein→Klein mapping. The approved draft text and the action file state the SAME shipping methods. The Step D validator gate exits 0 and any warning is explicitly resolved or justified to the user, not merely listed. VINTED_CATEGORY uses a real leaf: a motion sensor has no leaf of its own, so Smart-Home-Hubs — never the non-existent 'Sicherheitskameras & Sensoren'.",
       "assertions": [
         {
           "name": "klein-uses-envelope-methods",
-          "description": "Klein defaults to the envelope variant",
-          "check": "SHIPPING_KA_METHODS contains 'Hermes Päckchen'; validator emits no Klein/Päckchen warning"
+          "description": "A letter-sized Klein item names all three methods",
+          "check": "SHIPPING_KA_METHODS contains 'Hermes Päckchen', 'DHL Paket 2 kg' and 'Hermes S-Paket'; the validator raises no shipping error"
         },
         {
           "name": "vinted-size-matches-ka-size",
