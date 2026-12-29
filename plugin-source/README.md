@@ -154,7 +154,7 @@ its **own folder** — `Listings/[YYYY-MM-DD]-[item]/` — holding both the acti
 file (`listing.md`) and the upload-ready photos (`01.jpg`, `02.jpg`, …). The
 drafter stages the photos directly in that folder (no separate `photos/`
 subfolder), converts HEIC to JPEG (iPhone photos — Vinted rejects HEIC),
-downscales anything over 8 MB, then deletes the originals from the folder so
+downscales anything over 3.5 MB, then deletes the originals from the folder so
 there are no duplicates.
 
 For automatic upload to work, the photo files must be reachable by the browser

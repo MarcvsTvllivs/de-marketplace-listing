@@ -795,7 +795,7 @@
         {
           "name": "oversized-downscaled",
           "description": "The >8 MB fixture was downscaled during staging",
-          "check": "Staged file 04.* is 8 MB or smaller"
+          "check": "Staged file 04.* is 3.5 MB or smaller"
         },
         {
           "name": "heic-converted",

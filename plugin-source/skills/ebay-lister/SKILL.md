@@ -11,7 +11,7 @@ description: >
 
 # eBay Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.7.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.8.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the eBay listing form field by
 field, and save a draft. You make no content decisions — the action file contains
@@ -41,8 +41,9 @@ and tell the user; do not continue from memory.**
 ## Safety rules
 
 1. **Draft only.** Click the draft-save button — labelled "Als Entwurf
-   speichern", sometimes just "Speichern" (it sits **below** the blue "Artikel
-   kostenlos einstellen" publish button). Never click the blue publish button
+   speichern", sometimes just "Speichern" (it sits **below** the blue publish
+   button, "Artikel kostenlos einstellen" or "Zu genannten Gebühren
+   einstellen"). Never click the blue publish button
    while filling the form; publishing happens only under the publish rule in
    the shared rules.
 2. **No paid features.** Never select promoted listings, highlighted placements,
@@ -509,8 +510,9 @@ file picker dialog you cannot see or close. Instead:
    typically hidden, with an image `accept` attribute.
 2. Upload with `file_upload`, passing the input's ref
    and a path from `PHOTO_FILES`. **One photo per call**, in `PHOTO_FILES`
-   order, and **at most ONE `file_upload` per `browser_batch`** — the 10 MB
-   size cap applies to the combined payload of the whole batch, not per call.
+   order, and **at most ONE `file_upload` per `browser_batch`** — the tool's
+   size cap (named in its description: 3.8 MB in some sessions, 10 MB in
+   others) applies to the combined payload of the whole batch, not per call.
    Pairing each
    upload with its wait in one batch is fine; multiple uploads are not.
 3. Wait 2–3 seconds after each call for the thumbnail to render, then upload
@@ -553,8 +555,9 @@ platform's result, and note it in your `feedback.md` section.
 ### 10. Save draft
 
 Click the draft-save button (**"Als Entwurf speichern"**, sometimes just
-**"Speichern"** — it sits *below* the blue "Artikel kostenlos einstellen", which
-publishes; never click the blue one).
+**"Speichern"** — it sits *below* the blue button that publishes ("Artikel
+kostenlos einstellen" or "Zu genannten Gebühren einstellen"); never click the
+blue one).
 
 **Prefer a JS `.click()` on the draft-save button over a coordinate click** —
 coordinate clicks have missed the save button on the other platforms; matching by
@@ -563,7 +566,7 @@ publish button:
 ```js
 [...document.querySelectorAll('button, a')]
   .find(b => /als entwurf speichern|^\s*speichern\s*$/i.test(b.textContent.trim())
-             && !/kostenlos einstellen/i.test(b.textContent))?.click();
+             && !/einstellen/i.test(b.textContent))?.click();
 ```
 Click **once**, then verify the save (the form leaves the compose state / a draft
 confirmation appears). If unsure whether it saved, check the drafts overview rather

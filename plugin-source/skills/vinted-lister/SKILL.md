@@ -12,7 +12,7 @@ description: >
 
 # Vinted Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.7.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.8.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the Vinted listing form, and
 save a draft. You make no content decisions — all approved content is in the
@@ -378,8 +378,9 @@ a native file picker dialog you cannot see or close. Instead:
    attribute.
 2. Upload with `file_upload`, passing the **fresh** input
    ref and a path from `PHOTO_FILES`. **One photo per call**, in `PHOTO_FILES`
-   order, and **at most ONE `file_upload` per `browser_batch`** — the 10 MB
-   size cap applies to the combined payload of the whole batch, not per call.
+   order, and **at most ONE `file_upload` per `browser_batch`** — the tool's
+   size cap (named in its description: 3.8 MB in some sessions, 10 MB in
+   others) applies to the combined payload of the whole batch, not per call.
 3. Wait 2–3 seconds after each call for the thumbnail to render, then re-find the
    input and upload the next.
 4. Vinted may show photo-based suggestions (category, brand) after an upload.

@@ -15,7 +15,7 @@ description: >
 
 # Listing Drafter — eBay.de, Kleinanzeigen.de & Vinted.de
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.7.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.8.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: gather item information, write the complete listing descriptions for
 the seller's platforms, get user approval, save an action file, then hand off
@@ -229,7 +229,7 @@ patterns trigger it:
 1. **Any all-caps word of 4+ characters** (e.g. `BLACKKUBE`, `LOGITECH`,
    `ANKER`): derive a `VINTED_TITLE` where those words are title-cased (first
    letter upper, rest lower). Preserve short intentional acronyms (`USB`,
-   `RAM`, `HDMI`, `4K`, `PS5`).
+   `RAM`, `HDMI`, `WLAN`, `4K`, `PS5`).
 2. **Model codes — drop them from the Vinted title, always.** Any ALLCAPS model
    code trips this filter, however short: `UACC-DAC-SFP10-1M` and `10G DAC` do,
    but so does a single 5-character code — `Bosch Smart Home Heizkörperthermostat
@@ -1114,9 +1114,10 @@ Once approved:
      `.heic`/`.heif` source, stage a JPEG instead:
      `sips -s format jpeg [src] --out [item-folder]/NN.jpg`. Always stage `.jpg`/
      `.jpeg`/`.png`/`.webp`; never leave a `.heic` path in `PHOTO_FILES`.
-   - **Size limits.** The browser upload tool rejects calls over 10 MB. Check
-     sizes (`ls -l`); downscale any file over 8 MB with `sips -Z 2500 [file]`
-     (smaller max dimension if still over 8 MB). **eBay rejects images whose
+   - **Size limits.** The browser upload tool rejects calls over its size cap,
+     which is 3.8 MB in some sessions. Check sizes (`ls -l`); downscale any
+     file over 3.5 MB with `sips -Z 2500 [file]` (smaller max dimension if
+     still over 3.5 MB). **eBay rejects images whose
      WIDTH is under 500 px** ("Muss über 500 Pixel breit sein") — `sips -Z`
      caps the long edge, so for tall portrait photos verify the resulting
      width stays above 500 px (`sips -g pixelWidth [file]`) and pick a larger

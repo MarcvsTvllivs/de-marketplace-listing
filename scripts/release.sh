@@ -76,7 +76,7 @@ if entry is None:
 uploaded = datetime.datetime.fromisoformat(entry["updatedAt"].replace("Z", "+00:00"))
 print(f"==> Account copy last replaced: {uploaded:%Y-%m-%d %H:%M} UTC (as of the app's last sync)")
 if uploaded < built:
-    sys.exit("==> NOT UPLOADED: the account copy is older than the archive. Desktop sessions on this Mac load the local copies; every other device still gets the previous upload")
+    sys.exit("==> NOT UPLOADED, SO NOT IN USE: the account copy is older than the archive, and listing runs load the account copy (seen 2026-12-29: a run stamped the old version). Only sessions that run on this Mac itself, such as the Code tab, load the local copies")
 print("==> The account copy is newer than the archive")
 PY
   exit 0
@@ -147,7 +147,6 @@ echo "==> Archive: $ARCHIVE ($(echo "$actual" | wc -l | tr -d ' ') files, $(du -
 
 echo "==> DONE, LOCALLY. Remaining: git commit + push, then UPLOAD $ARCHIVE to the account's"
 echo "    plugin \"My Uploads\" (Settings -> Plugins -> Add -> Upload plugin -> Replace). No CLI exists for it."
-echo "    Desktop-app sessions on this Mac already load what this script deployed: rpm/ is the app's"
-echo "    local copy of the account plugin, and the app re-downloads it only when the account copy"
-echo "    changes. The upload is the durable copy and the only one other devices get."
+echo "    THE RELEASE IS NOT IN USE UNTIL THAT UPLOAD: listing runs load the account copy. Only sessions"
+echo "    that run on this Mac itself (Code tab) load what this script deployed to rpm/."
 echo "    scripts/release.sh --check tells whether the account copy is older than the archive."

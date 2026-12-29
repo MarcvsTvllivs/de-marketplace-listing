@@ -7,7 +7,7 @@
 # ACTION: List Logitech MX Master 3S Wireless Maus
 
 ## FIELDS
-PLUGIN_VERSION: 2.7.7
+PLUGIN_VERSION: 2.7.8
 ITEM_TITLE: Logitech MX Master 3S Wireless Maus
 KA_TITLE: NONE
 VINTED_TITLE: NONE

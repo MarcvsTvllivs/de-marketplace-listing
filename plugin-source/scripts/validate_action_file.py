@@ -226,8 +226,8 @@ VINTED_PALETTE = {"Schwarz", "Grau", "Weiß", "Creme", "Beige", "Aprikose",
                   "Silber", "Gold", "Bunt", "Klar"}
 
 # All-caps words the drafter is told to keep in a Vinted title (its list is
-# USB, RAM, HDMI, 4K, PS5; only a word of 4+ letters can trip the check).
-VINTED_CAPS_OK = {"HDMI"}
+# USB, RAM, HDMI, WLAN, 4K, PS5; only a word of 4+ letters can trip the check).
+VINTED_CAPS_OK = {"HDMI", "WLAN"}
 
 # Kleinanzeigen/Vinted share one size scale; the Vinted weight tiers do not.
 SIZE_SCALE = ["Klein", "Mittel", "Groß"]
@@ -623,8 +623,9 @@ def check_photos(fields, action_dir):
         size = os.path.getsize(real)
         if size > 10 * MB:
             err(f"photo over 10 MB (upload tool rejects it): {p} ({size // MB} MB)")
-        elif size > 8 * MB:
-            warn(f"photo over 8 MB (staging should have downscaled): {p}")
+        elif size > 3.5 * MB:
+            warn(f"photo over 3.5 MB (staging should have downscaled; the "
+                 f"upload tool's cap is 3.8 MB in some sessions): {p}")
     if elsewhere:
         warn(f"{len(elsewhere)} photo path(s) not resolvable from this environment "
              f"and not next to the action file (first: {elsewhere[0]}) — size "

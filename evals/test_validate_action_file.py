@@ -252,8 +252,8 @@ MUST_PASS = {
         CFG, (), "eBay label"),
     "bare date in a title (magazine issue)": (GOLD.replace(TITLE, "Manager Magazin 10/2026"), CFG),
     "'abgelaufen' without a date in a title": (GOLD.replace(TITLE, "Instax mini Film 10 Fotos abgelaufen"), CFG),
-    "HDMI in the Vinted title": (inblock("VINTED_DESCRIPTION", lambda b: b.replace(TITLE, "Logitech Maus mit HDMI Adapter", 1),
-                                         setf("VINTED_TITLE", "Logitech Maus mit HDMI Adapter")), CFG, (), "Vinted title"),
+    "HDMI in the Vinted title": (inblock("VINTED_DESCRIPTION", lambda b: b.replace(TITLE, "Logitech Maus mit HDMI WLAN Adapter", 1),
+                                         setf("VINTED_TITLE", "Logitech Maus mit HDMI WLAN Adapter")), CFG, (), "Vinted title"),
     "config with quotes and capitals": (GOLD, QUOTED),
     "config with the standing answers": (
         GOLD, CFG.replace("languages:", "listing_type: fixed-price\nshipping_scope: DE+EU\nassume_functional: yes\nlanguages:", 1)),

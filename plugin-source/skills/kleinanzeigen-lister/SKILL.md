@@ -12,7 +12,7 @@ description: >
 
 # Kleinanzeigen Lister
 
-<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.7.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
+<!-- PLUGIN_VERSION_LINE --> **Plugin version: 2.7.8.** This string is authoritative — use it verbatim for the action file's `PLUGIN_VERSION` and for the `feedback.md` header. A skill loaded via the Skill tool cannot see `.claude-plugin/plugin.json`, so do not try to read it and never guess a version from memory.
 
 Your role: read the approved action file, fill in the Kleinanzeigen listing form,
 and save a draft. You make no content decisions — the action file contains all
@@ -256,8 +256,9 @@ native file picker dialog you cannot see or close. Instead:
    `<input type="file">`, typically hidden, with an image `accept` attribute.
 2. Upload with `file_upload`, passing the input's ref
    and a path from `PHOTO_FILES`. **One photo per call**, in `PHOTO_FILES`
-   order, and **at most ONE `file_upload` per `browser_batch`** — the 10 MB
-   size cap applies to the combined payload of the whole batch, not per call.
+   order, and **at most ONE `file_upload` per `browser_batch`** — the tool's
+   size cap (named in its description: 3.8 MB in some sessions, 10 MB in
+   others) applies to the combined payload of the whole batch, not per call.
    Kleinanzeigen
    uploads each image to the server immediately.
 3. **Re-find the file input after upload 1.** The file input ref invalidates

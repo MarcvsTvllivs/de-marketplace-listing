@@ -60,7 +60,9 @@ that returns the same fact is preferred unless a visual is specifically needed.
 waits, screenshots, verification reads, **and JS state reads**) as ONE
 `browser_batch` call whenever the next step doesn't depend on output you
 haven't seen yet — never as a chain of single calls. The item shapes are under
-"Tool-call shapes" in the browser rules.
+"Tool-call shapes" in the browser rules. The `navigate` that opens a platform
+goes in a batch of its own: some sessions refuse the items of a batch that
+follow a move to another site.
 
 **After a failed tool call — two cases.** If the call failed to parse or was
 rejected for its format, it never ran: re-issue the intended action in the same
